@@ -1,12 +1,13 @@
-import { app, BrowserWindow, Menu, session } from 'electron';
+import { app, BrowserWindow, Menu, session, type WebContents } from 'electron';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { IPC } from '../shared/constants.ts';
 import { loadConfig, type Config } from './config.ts';
 import { Downloads } from './downloads.ts';
 import { carryOverLegacyFiles, LEGACY_APP_NAME } from './legacy.ts';
-import { describeDenial, isPermissionAllowed } from './permissions.ts';
+import { classifyCheck, classifyRequest, describeDenial, originOf, type SiteKey } from './permissions.ts';
 import { loadSession, SessionWriter } from './session.ts';
+import { SitePermissions } from './site-permissions.ts';
 import { chromeUserAgent } from './user-agent.ts';
 import { Strip } from './strip.ts';
 
@@ -33,17 +34,42 @@ function installMenu(): void {
   }
 }
 
-/** Deny-by-default web permissions for every tab (they all use the default session). */
-function installPermissionPolicy(): void {
+/** Asks the user about `keys` for `origin` in the tab showing `contents`; resolves to granted or not. */
+type AskPermission = (contents: WebContents, origin: string, keys: readonly SiteKey[]) => Promise<boolean>;
+
+/**
+ * Web permissions for every tab (they all use the default session): a few are always granted,
+ * dangerous ones always denied, the rest come from remembered per-site decisions or `ask`.
+ */
+function installPermissionPolicy(sites: SitePermissions, ask: AskPermission): void {
   const ses = session.defaultSession;
-  ses.setPermissionRequestHandler((_contents, permission, callback, details) => {
-    // For openExternal, Electron hands the link to the OS (mail/phone apps) once granted.
+  ses.setPermissionRequestHandler((contents, permission, callback, details) => {
+    // For openExternal, Electron hands the link to the OS once granted.
     const externalURL = 'externalURL' in details ? details.externalURL : undefined;
-    const allowed = isPermissionAllowed(permission, externalURL);
-    if (!allowed) console.warn(describeDenial(permission, details.requestingUrl, externalURL));
-    callback(allowed);
+    const mediaTypes = 'mediaTypes' in details ? details.mediaTypes : undefined;
+    const deny = (): void => {
+      console.warn(describeDenial(permission, details.requestingUrl, externalURL));
+      callback(false);
+    };
+    const verdict = classifyRequest(permission, { externalURL, ...(mediaTypes ? { mediaTypes } : {}) });
+    if (verdict.kind === 'allow') return callback(true);
+    const origin = originOf(details.requestingUrl);
+    if (verdict.kind === 'deny' || origin === undefined) return deny();
+    const remembered = sites.resolve(origin, verdict.keys);
+    if (remembered === 'allow') return callback(true);
+    if (remembered === 'block') return deny();
+    ask(contents, origin, verdict.keys).then(
+      (granted) => (granted ? callback(true) : deny()),
+      () => deny(),
+    );
   });
-  ses.setPermissionCheckHandler((_contents, permission) => isPermissionAllowed(permission));
+  // Checks (permissions.query, notifications, device labels) never prompt: remembered decisions only.
+  ses.setPermissionCheckHandler((_contents, permission, requestingOrigin, details) => {
+    const key = classifyCheck(permission, 'mediaType' in details ? details.mediaType : undefined);
+    if (key === 'allow' || key === 'deny') return key === 'allow';
+    const origin = originOf(requestingOrigin);
+    return origin !== undefined && sites.get(origin, key) === 'allow';
+  });
   // WebHID / WebUSB / Web Serial device access.
   ses.setDevicePermissionHandler(() => false);
 }
@@ -93,7 +119,9 @@ app.whenReady().then(() => {
   const { config, warnings } = loadConfig(dataDir);
   for (const warning of warnings) console.warn(`lenta config: ${warning}`);
 
-  installPermissionPolicy();
+  const sitePermissions = new SitePermissions(dataDir);
+  // Prompting arrives with the top-bar permission bar; until then unknown requests are denied.
+  installPermissionPolicy(sitePermissions, async () => false);
   installMenu();
   const downloads = new Downloads(
     session.defaultSession,

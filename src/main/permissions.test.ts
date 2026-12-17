@@ -1,30 +1,76 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { describeDenial, isPermissionAllowed } from './permissions.ts';
+import { classifyCheck, classifyRequest, describeDenial, describeKeys, isSiteKey, originOf } from './permissions.ts';
 
-describe('isPermissionAllowed', () => {
-  it('allows only sanitized clipboard writes and fullscreen', () => {
-    assert.equal(isPermissionAllowed('clipboard-sanitized-write'), true);
-    assert.equal(isPermissionAllowed('fullscreen'), true);
+describe('classifyRequest', () => {
+  it('grants sanitized clipboard writes and fullscreen without asking', () => {
+    assert.deepEqual(classifyRequest('clipboard-sanitized-write'), { kind: 'allow' });
+    assert.deepEqual(classifyRequest('fullscreen'), { kind: 'allow' });
+  });
+
+  it('asks for camera and/or microphone depending on the media types', () => {
+    assert.deepEqual(classifyRequest('media', { mediaTypes: ['video', 'audio'] }), { kind: 'ask', keys: ['camera', 'microphone'] });
+    assert.deepEqual(classifyRequest('media', { mediaTypes: ['audio'] }), { kind: 'ask', keys: ['microphone'] });
+    assert.deepEqual(classifyRequest('media', { mediaTypes: [] }), { kind: 'deny' });
+  });
+
+  it('asks for location, notifications, MIDI and clipboard reads', () => {
+    assert.deepEqual(classifyRequest('geolocation'), { kind: 'ask', keys: ['geolocation'] });
+    assert.deepEqual(classifyRequest('notifications'), { kind: 'ask', keys: ['notifications'] });
+    assert.deepEqual(classifyRequest('midiSysex'), { kind: 'ask', keys: ['midi'] });
+    assert.deepEqual(classifyRequest('clipboard-read'), { kind: 'ask', keys: ['clipboard-read'] });
+  });
+
+  it('opens mail and phone links, asks for other apps, refuses dangerous schemes', () => {
+    assert.deepEqual(classifyRequest('openExternal', { externalURL: 'mailto:a@b.c' }), { kind: 'allow' });
+    assert.deepEqual(classifyRequest('openExternal', { externalURL: 'TEL:+1555' }), { kind: 'allow' });
+    assert.deepEqual(classifyRequest('openExternal', { externalURL: 'zoommtg://zoom.us/join?pwd=x' }), { kind: 'ask', keys: ['external:zoommtg:'] });
+    for (const url of ['file:///etc/passwd', 'smb://host/share', 'ms-msdt:/id', 'search-ms:query=x', 'javascript:alert(1)', 'https://x.example', 'not a url', undefined]) {
+      assert.deepEqual(classifyRequest('openExternal', { externalURL: url }), { kind: 'deny' }, String(url));
+    }
   });
 
   it('denies everything else, including unknown permissions', () => {
-    for (const p of ['media', 'geolocation', 'notifications', 'midi', 'midiSysex', 'clipboard-read', 'pointerLock', 'display-capture', 'something-new']) {
-      assert.equal(isPermissionAllowed(p), false, p);
+    for (const p of ['pointerLock', 'display-capture', 'hid', 'usb', 'serial', 'something-new']) {
+      assert.deepEqual(classifyRequest(p), { kind: 'deny' }, p);
     }
   });
+});
 
-  it('allows openExternal only for mailto: and tel: links', () => {
-    assert.equal(isPermissionAllowed('openExternal', 'mailto:someone@example.com'), true);
-    assert.equal(isPermissionAllowed('openExternal', 'MAILTO:someone@example.com'), true);
-    assert.equal(isPermissionAllowed('openExternal', 'tel:+15551234567'), true);
-    for (const url of ['zoommtg://zoom.us/join', 'file:///etc/passwd', 'https://example.com', 'smb://host/share', 'not a url', '', undefined]) {
-      assert.equal(isPermissionAllowed('openExternal', url), false, String(url));
-    }
+describe('classifyCheck', () => {
+  it('maps checks to the same keys as requests', () => {
+    assert.equal(classifyCheck('fullscreen'), 'allow');
+    assert.equal(classifyCheck('notifications'), 'notifications');
+    assert.equal(classifyCheck('midi'), 'midi');
+    assert.equal(classifyCheck('media', 'video'), 'camera');
+    assert.equal(classifyCheck('media', 'audio'), 'microphone');
+    assert.equal(classifyCheck('media', 'unknown'), 'deny');
+    assert.equal(classifyCheck('openExternal'), 'deny');
+  });
+});
+
+describe('describeKeys', () => {
+  it('phrases requests for the prompt', () => {
+    assert.equal(describeKeys(['camera', 'microphone']), 'use your camera and microphone');
+    assert.equal(describeKeys(['geolocation']), 'know your location');
+    assert.equal(describeKeys(['external:zoommtg:']), 'open zoommtg: links in another app');
+    assert.equal(describeKeys(['notifications', 'midi', 'clipboard-read']), 'show notifications, use your MIDI devices and read your clipboard');
+  });
+});
+
+describe('isSiteKey / originOf', () => {
+  it('accepts only known keys and well-formed external schemes', () => {
+    assert.equal(isSiteKey('camera'), true);
+    assert.equal(isSiteKey('external:zoommtg:'), true);
+    assert.equal(isSiteKey('external:Zoom Mtg:'), false);
+    assert.equal(isSiteKey('media'), false);
   });
 
-  it('never lets an externalURL widen other permissions', () => {
-    assert.equal(isPermissionAllowed('geolocation', 'mailto:a@b.c'), false);
+  it('extracts origins and rejects opaque ones', () => {
+    assert.equal(originOf('https://meet.google.com/abc-defg?x=1'), 'https://meet.google.com');
+    assert.equal(originOf('http://localhost:3000/'), 'http://localhost:3000');
+    assert.equal(originOf('data:text/html,hi'), undefined);
+    assert.equal(originOf('nonsense'), undefined);
   });
 });
 

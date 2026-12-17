@@ -210,11 +210,14 @@ inside electron-builder's tooling; production deps are clean.
 - **User agent:** `app.userAgentFallback` has the `Electron/x` and `lenta/x` tokens
   stripped (`main/user-agent.ts`) so sites see plain Chrome. Client Hints brands still say
   "Chromium" (not "Google Chrome").
-- **Permissions are deny-by-default** (`main/permissions.ts`, wired on `session.defaultSession`):
-  only `clipboard-sanitized-write` and `fullscreen` are allowed, plus `openExternal` (handing a
-  link to the OS) for `mailto:` / `tel:` only; every denied *request* is logged with its origin
-  and, for external links, only the scheme (checks aren't logged — they're constant). Device (HID/USB/serial)
-  access is denied too. A per-site prompt in the top bar is planned.
+- **Permissions** (`main/permissions.ts` policy, `main/site-permissions.ts` store, wired in
+  `main.ts` on `session.defaultSession`): `classifyRequest` → always allowed
+  (`clipboard-sanitized-write`, `fullscreen`, `mailto:`/`tel:` links), always denied (devices,
+  screen capture, unknown, dangerous external schemes like `file:`/`smb:`/`ms-msdt:`), or *ask*
+  for site keys (`camera`, `microphone`, `geolocation`, `notifications`, `midi`,
+  `clipboard-read`, `external:<scheme>`). Asks first consult `permissions.json` (per requesting
+  origin: allow/block); checks (`permissions.query`, notifications) are answered from it only
+  and never prompt. Denials log origin + external scheme only.
 - Chromium logging is set to fatal-only (`--log-level=3`): routine network noise (aborted TLS
   handshakes) otherwise floods stderr. Our own `console.warn`s are unaffected.
 - Shell webContents also needs `before-input-event` handling, or bindings die while the URL
