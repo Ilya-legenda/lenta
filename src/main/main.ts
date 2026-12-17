@@ -1,7 +1,8 @@
-import { app, BrowserWindow, Menu } from 'electron';
+import { app, BrowserWindow, Menu, session } from 'electron';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { loadConfig, type Config } from './config.ts';
+import { describeDenial, isPermissionAllowed } from './permissions.ts';
 import { loadSession, SessionWriter } from './session.ts';
 import { Strip } from './strip.ts';
 
@@ -23,6 +24,19 @@ function installMenu(): void {
     // No menu at all: with autoHideMenuBar, pressing Alt (our Mod) would still toggle it.
     Menu.setApplicationMenu(null);
   }
+}
+
+/** Deny-by-default web permissions for every tab (they all use the default session). */
+function installPermissionPolicy(): void {
+  const ses = session.defaultSession;
+  ses.setPermissionRequestHandler((_contents, permission, callback, details) => {
+    const allowed = isPermissionAllowed(permission);
+    if (!allowed) console.warn(describeDenial(permission, details.requestingUrl));
+    callback(allowed);
+  });
+  ses.setPermissionCheckHandler((_contents, permission) => isPermissionAllowed(permission));
+  // WebHID / WebUSB / Web Serial device access.
+  ses.setDevicePermissionHandler(() => false);
 }
 
 function createWindow(config: Config, dataDir: string): BrowserWindow {
@@ -64,6 +78,7 @@ app.whenReady().then(() => {
   const { config, warnings } = loadConfig(dataDir);
   for (const warning of warnings) console.warn(`niri-browser config: ${warning}`);
 
+  installPermissionPolicy();
   installMenu();
   createWindow(config, dataDir);
 

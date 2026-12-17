@@ -121,6 +121,13 @@ src/
   actually move are touched. The overview draws downscaled JPEG snapshots, never live pages,
   so it stays smooth with 50+ tabs.
 
+## Privacy and permissions
+
+Sites get only two permissions: writing to the clipboard and going fullscreen. Camera,
+microphone, location, notifications, MIDI, USB/HID/serial devices and the rest are denied, and
+each denied request is logged with the site's origin. A per-site prompt in the top bar is
+planned.
+
 ## Not yet
 
 Bookmarks, history UI, extensions, sync, downloads UI, multiple windows and a settings UI are
