@@ -178,6 +178,16 @@ rendered to `build/icon.png` by `npm run icon` (Electron offscreen render; captu
 hidden transparent window fails with UnknownVizError). `npm audit` moderate findings are all
 inside electron-builder's tooling; production deps are clean.
 
+## CI and releases
+
+- `.github/workflows/ci.yml`: on push to main and PRs — `npm ci` (with
+  `ELECTRON_SKIP_BINARY_DOWNLOAD`), typecheck, test, build on ubuntu/macos/windows, Node 24.
+  That's why `scripts/build.mjs` imports `electron` lazily (only `--dev` needs the binary).
+- `.github/workflows/release.yml`: on a `v*` tag, each OS checks the tag equals
+  `v` + package.json version, tests, builds and runs `electron-builder --publish always` into a
+  **draft** GitHub release (GITHUB_TOKEN, `contents: write`). Releasing = bump version, commit,
+  tag, push the tag, then review and publish the draft.
+
 ## Conventions & gotchas
 
 - Strict TypeScript (`strict`, `noUncheckedIndexedAccess`).

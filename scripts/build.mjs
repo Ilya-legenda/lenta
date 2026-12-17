@@ -3,7 +3,6 @@ import * as esbuild from 'esbuild';
 import { copyFile, mkdir, rm } from 'node:fs/promises';
 import { watch } from 'node:fs';
 import { spawn } from 'node:child_process';
-import electronPath from 'electron';
 
 const dev = process.argv.includes('--dev');
 const outdir = 'dist';
@@ -34,6 +33,8 @@ await copyStatic();
 if (!dev) {
   await Promise.all(builds.map((options) => esbuild.build(options)));
 } else {
+  // Imported only here: resolving 'electron' throws when its binary isn't installed (CI skips it).
+  const { default: electronPath } = await import('electron');
   let electron = null;
   let restartTimer = null;
 
