@@ -1,11 +1,16 @@
 import { screen, WebContentsView, type BrowserWindow, type Rectangle, type WebContents } from 'electron';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import * as layout from '../core/layout/index.ts';
 import type { Layout, LayoutState, TabId } from '../core/layout/index.ts';
 import { IPC, TOPBAR_HEIGHT } from '../shared/constants.ts';
-import type { ScreenRect } from '../shared/shell-api.ts';
+import type { ScreenRect, ShellState } from '../shared/shell-api.ts';
 import { Animator } from './animator.ts';
 import type { Config } from './config.ts';
 import { matchAction, type Action } from './keybindings.ts';
+import { resolveInput } from './url-input.ts';
+
+const NEW_TAB_URL = pathToFileURL(path.join(__dirname, 'renderer', 'newtab.html')).href;
 
 interface Tab {
   readonly id: TabId;
@@ -17,7 +22,8 @@ interface Tab {
 
 /**
  * Owns the layout state and the tab views of one window: applies engine operations, animates
- * the view offset, positions/shows/hides views and keeps the shell's focus ring in sync.
+ * the view offset, positions/shows/hides views and keeps the shell (focus ring, URL bar,
+ * minimap) in sync.
  */
 export class Strip {
   readonly #win: BrowserWindow;
@@ -28,6 +34,7 @@ export class Strip {
   #layout: Layout = layout.computeLayout(this.#state, 0, 0, 0);
   #nextId = 1;
   #lastRing: ScreenRect | null = null;
+  #lastShellState = '';
 
   constructor(win: BrowserWindow, config: Config) {
     this.#win = win;
@@ -39,38 +46,59 @@ export class Strip {
       onFrame: (offset) => this.#applyFrame(offset),
     });
 
-    this.attachKeybindings(win.webContents);
-    win.webContents.on('did-finish-load', () => this.#sendRing(this.#lastRing, true));
+    const shell = win.webContents;
+    this.attachKeybindings(shell);
+    shell.on('did-finish-load', () => {
+      this.#sendRing(this.#lastRing, true);
+      this.#pushShellState(true);
+    });
+    shell.ipc.on(IPC.navigate, (_event, text: string) => this.#navigate(text));
+    shell.ipc.on(IPC.cancelEdit, () => this.#focusWebContents());
     win.on('resize', () => this.#relayout(false));
     win.on('closed', () => this.#dispose());
   }
 
-  openTab(url: string): TabId {
+  /** Opens a tab in a new column right of the focused one. Without a URL: new-tab page + URL bar. */
+  openTab(url?: string): TabId {
     const id = `tab-${this.#nextId++}`;
     const view = new WebContentsView({
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: true },
     });
-    // Popups become tabs in step 3; until then, never spawn native windows.
-    view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    const contents = view.webContents;
+
+    // Popups and target=_blank links open as tabs, never as native windows.
+    contents.setWindowOpenHandler(({ url: popupUrl }) => {
+      this.openTab(popupUrl);
+      return { action: 'deny' };
+    });
     // Only a user click moves layout focus; page-initiated focus (autofocus fields) must not.
-    view.webContents.on('input-event', (_event, input) => {
+    contents.on('input-event', (_event, input) => {
       if (input.type === 'mouseDown') this.#onTabClicked(id);
     });
     // ...and must not steal keyboard focus from the focused tab either. Deferred so a click's
     // mouseDown (which updates layout focus) is processed first.
-    view.webContents.on('focus', () => {
+    contents.on('focus', () => {
       setTimeout(() => {
         if (layout.focusedTabId(this.#state) !== id) this.#focusWebContents();
       }, 0);
     });
-    this.attachKeybindings(view.webContents);
+    const pushShellState = (): void => this.#pushShellState();
+    contents.on('did-navigate', pushShellState);
+    contents.on('did-navigate-in-page', pushShellState);
+    contents.on('did-start-loading', pushShellState);
+    contents.on('did-stop-loading', pushShellState);
+    contents.on('page-title-updated', pushShellState);
+    // Covers contents closed by the page itself (window.close()) or crashing for good.
+    contents.on('destroyed', () => this.#removeTab(id));
+    this.attachKeybindings(contents);
+
     this.#win.contentView.addChildView(view);
     this.#tabs.set(id, { id, view, bounds: undefined, visible: true });
-
     this.#state = layout.addTab(this.#state, id);
     this.#relayout(true);
     this.#focusWebContents();
-    void view.webContents.loadURL(url);
+    load(contents, url ?? NEW_TAB_URL);
+    if (url === undefined) this.#focusUrlField();
     return id;
   }
 
@@ -84,12 +112,33 @@ export class Strip {
 
   /** Runs `action`; returns false for actions not implemented yet so the key passes through. */
   dispatch(action: Action): boolean {
+    const contents = this.#focusedContents();
     switch (action) {
       case 'focus-column-left':
         this.#apply(layout.focusLeft);
         return true;
       case 'focus-column-right':
         this.#apply(layout.focusRight);
+        return true;
+      case 'new-tab':
+        this.openTab();
+        return true;
+      case 'close-tab': {
+        const id = layout.focusedTabId(this.#state);
+        if (id !== undefined) this.#removeTab(id);
+        return true;
+      }
+      case 'edit-url':
+        this.#focusUrlField();
+        return true;
+      case 'back':
+        if (contents?.navigationHistory.canGoBack()) contents.navigationHistory.goBack();
+        return true;
+      case 'forward':
+        if (contents?.navigationHistory.canGoForward()) contents.navigationHistory.goForward();
+        return true;
+      case 'reload':
+        contents?.reload();
         return true;
       default:
         return false;
@@ -112,6 +161,41 @@ export class Strip {
     this.#relayout(true);
   }
 
+  /** Closes a tab's view (if still open) and drops it from the layout. Never leaves the strip empty. */
+  #removeTab(id: TabId): void {
+    const tab = this.#tabs.get(id);
+    if (!tab) return;
+    this.#tabs.delete(id);
+    if (!this.#win.isDestroyed()) this.#win.contentView.removeChildView(tab.view);
+    if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
+
+    this.#state = layout.closeTab(this.#state, id);
+    if (this.#win.isDestroyed()) return;
+    if (this.#tabs.size === 0) {
+      this.openTab();
+      return;
+    }
+    this.#relayout(true);
+    this.#focusWebContents();
+  }
+
+  #navigate(text: string): void {
+    const url = resolveInput(text, this.#config.searchUrl);
+    if (url === undefined) return;
+    const contents = this.#focusedContents();
+    if (!contents) {
+      this.openTab(url);
+      return;
+    }
+    load(contents, url);
+    this.#focusWebContents();
+  }
+
+  #focusUrlField(): void {
+    this.#win.webContents.focus();
+    this.#win.webContents.send(IPC.focusUrl);
+  }
+
   #viewport(): { width: number; height: number } {
     const { width, height } = this.#win.getContentBounds();
     return { width, height: Math.max(0, height - TOPBAR_HEIGHT) };
@@ -126,6 +210,7 @@ export class Strip {
     else this.#animator.jumpTo(this.#layout.scrollOffset);
     // Rects may have changed even when the offset didn't (e.g. resize, insert).
     this.#applyFrame(this.#animator.value);
+    this.#pushShellState();
   }
 
   #applyFrame(offset: number): void {
@@ -169,20 +254,54 @@ export class Strip {
     if (!this.#win.webContents.isDestroyed()) this.#win.webContents.send(IPC.focusRing, ring);
   }
 
-  #focusWebContents(): void {
+  /** Sends URL bar + minimap state (and updates the window title) when anything changed. */
+  #pushShellState(force = false): void {
+    if (this.#win.isDestroyed()) return;
+    const contents = this.#focusedContents();
+    const url = contents?.getURL() ?? '';
+    const state: ShellState = {
+      url: url === NEW_TAB_URL ? '' : url,
+      loading: contents?.isLoading() ?? false,
+      columns: this.#state.columns.map((column, index) => ({
+        tabs: column.tabs.length,
+        focusedTab: column.focusedTab,
+        focused: index === this.#state.focusedColumn,
+      })),
+    };
+    const title = contents?.getTitle();
+    this.#win.setTitle(title ? `${title} — niri-browser` : 'niri-browser');
+
+    const key = JSON.stringify(state);
+    if (!force && key === this.#lastShellState) return;
+    this.#lastShellState = key;
+    this.#win.webContents.send(IPC.state, state);
+  }
+
+  #focusedContents(): WebContents | undefined {
     const id = layout.focusedTabId(this.#state);
-    const tab = id === undefined ? undefined : this.#tabs.get(id);
-    tab?.view.webContents.focus();
+    const contents = id === undefined ? undefined : this.#tabs.get(id)?.view.webContents;
+    return contents && !contents.isDestroyed() ? contents : undefined;
+  }
+
+  #focusWebContents(): void {
+    this.#focusedContents()?.focus();
   }
 
   #dispose(): void {
     this.#animator.dispose();
-    // WebContentsView contents are not destroyed with the window.
-    for (const tab of this.#tabs.values()) {
+    // WebContentsView contents are not destroyed with the window. Clear first so the
+    // resulting 'destroyed' events are no-ops.
+    const tabs = [...this.#tabs.values()];
+    this.#tabs.clear();
+    for (const tab of tabs) {
       if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
     }
-    this.#tabs.clear();
   }
+}
+
+/** loadURL rejects on aborted/failed navigations; Chromium already shows its error page. */
+function load(contents: WebContents, url: string): void {
+  contents.loadURL(url).catch(() => {});
 }
 
 function sameRect(a: ScreenRect | null | undefined, b: ScreenRect | null | undefined): boolean {

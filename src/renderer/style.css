@@ -23,6 +23,7 @@ body {
 }
 
 #topbar {
+  position: relative;
   height: var(--topbar-height);
   display: flex;
   align-items: center;
@@ -49,7 +50,56 @@ body {
 
 #minimap {
   display: flex;
-  gap: 4px;
+  align-items: center;
+  gap: 5px;
+  max-width: 40%;
+  overflow: hidden;
+}
+
+#minimap .column {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 4px;
+}
+
+#minimap .column.focused {
+  background: var(--field-bg);
+}
+
+#minimap .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.6;
+}
+
+#minimap .dot.focused {
+  background: var(--accent);
+  opacity: 1;
+}
+
+/* Thin indeterminate bar along the bottom of the top bar while the focused tab loads. */
+#topbar.loading::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: 30%;
+  background: var(--accent);
+  animation: loading 1s ease-in-out infinite;
+}
+
+@keyframes loading {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
 }
 
 /* Sits in the gap behind the focused tab's view; only its 2px edge shows around the view. */

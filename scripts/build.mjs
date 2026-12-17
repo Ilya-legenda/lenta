@@ -7,7 +7,7 @@ import electronPath from 'electron';
 
 const dev = process.argv.includes('--dev');
 const outdir = 'dist';
-const staticFiles = [['src/renderer/index.html', `${outdir}/renderer/index.html`]];
+const staticFiles = ['index.html', 'newtab.html'].map((name) => [`src/renderer/${name}`, `${outdir}/renderer/${name}`]);
 
 const common = {
   bundle: true,

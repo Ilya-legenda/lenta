@@ -150,5 +150,13 @@ Bookmarks, history UI, extensions, sync, downloads UI, multiple windows, setting
 - **Layout focus changes only by keyboard or a user click** (`input-event` mouseDown), never on
   a webContents `focus` event: pages autofocus on load. A page grabbing keyboard focus while
   not layout-focused gets focus handed back to the focused tab.
-- Pure, unit-tested pieces of `main/` (`keybindings.ts`, `animator.ts`) take no Electron imports;
+- **Tabs:** new tab = bundled `renderer/newtab.html` (URL bar shows it as empty) + URL field
+  focused. Closing the last tab opens a new-tab page instead of quitting. Popups and
+  `target=_blank` open as tabs (never native windows). A tab whose contents get destroyed
+  (page `window.close()`) is removed from the layout.
+- **URL field** (`main/url-input.ts`): scheme → as is; `localhost[:port]` → http; contains a
+  space or no dot → search (`config.searchUrl`, `%s`); otherwise https://. While editing, state
+  pushes don't overwrite the field; "editing" = `document.hasFocus() && activeElement === field`
+  (activeElement alone stays on the field after focus moves into a tab view).
+- Pure, unit-tested pieces of `main/` (`keybindings.ts`, `animator.ts`, `url-input.ts`) take no Electron imports;
   the animator gets an injected clock/scheduler.

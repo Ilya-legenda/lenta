@@ -1,6 +1,6 @@
 import './style.css';
 import { FOCUS_RING_WIDTH, TOPBAR_HEIGHT } from '../shared/constants.ts';
-import type { ShellApi } from '../shared/shell-api.ts';
+import type { ShellApi, ShellState } from '../shared/shell-api.ts';
 
 declare global {
   interface Window {
@@ -14,6 +14,14 @@ root.style.setProperty('--topbar-height', `${TOPBAR_HEIGHT}px`);
 root.style.setProperty('--ring-width', `${FOCUS_RING_WIDTH}px`);
 
 const ring = document.getElementById('focus-ring')!;
+const urlField = document.getElementById('url') as HTMLInputElement;
+const minimap = document.getElementById('minimap')!;
+const topbar = document.getElementById('topbar')!;
+
+let current: ShellState = { url: '', loading: false, columns: [] };
+
+// ---------------------------------------------------------------------------------------------
+// Focus ring
 
 window.shell.onFocusRing((rect) => {
   ring.hidden = rect === null;
@@ -23,3 +31,65 @@ window.shell.onFocusRing((rect) => {
   ring.style.width = `${rect.width + 2 * FOCUS_RING_WIDTH}px`;
   ring.style.height = `${rect.height + 2 * FOCUS_RING_WIDTH}px`;
 });
+
+// ---------------------------------------------------------------------------------------------
+// URL field: shows the focused tab's URL unless the user is editing it.
+
+/** True while the user is typing in the URL field. activeElement alone isn't enough: it stays on
+ * the field after keyboard focus moves into a tab view (the shell document just loses focus). */
+function editingUrl(): boolean {
+  return document.hasFocus() && document.activeElement === urlField;
+}
+
+window.shell.onState((state) => {
+  current = state;
+  if (!editingUrl()) urlField.value = state.url;
+  topbar.classList.toggle('loading', state.loading);
+  renderMinimap(state);
+});
+
+window.shell.onFocusUrl(() => {
+  urlField.value = current.url;
+  urlField.focus();
+  urlField.select();
+});
+
+urlField.addEventListener('keydown', (event) => {
+  if (event.isComposing) return;
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    const text = urlField.value;
+    urlField.blur();
+    window.shell.navigate(text);
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    urlField.blur();
+    window.shell.cancelEdit();
+  }
+});
+
+// Leaving the field (Escape, Enter, Mod+H, a click on a tab) discards unsubmitted edits. The
+// window-level blur covers focus moving into a tab view, where the input itself keeps focus.
+const discardEdit = (): void => {
+  urlField.value = current.url;
+};
+urlField.addEventListener('blur', discardEdit);
+window.addEventListener('blur', discardEdit);
+
+// ---------------------------------------------------------------------------------------------
+// Minimap: one group of dots per column, one dot per tab.
+
+function renderMinimap(state: ShellState): void {
+  minimap.replaceChildren(
+    ...state.columns.map((column) => {
+      const group = document.createElement('div');
+      group.className = column.focused ? 'column focused' : 'column';
+      for (let i = 0; i < column.tabs; i++) {
+        const dot = document.createElement('span');
+        dot.className = column.focused && i === column.focusedTab ? 'dot focused' : 'dot';
+        group.append(dot);
+      }
+      return group;
+    }),
+  );
+}

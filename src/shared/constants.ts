@@ -6,5 +6,11 @@ export const FOCUS_RING_WIDTH = 2;
 
 /** IPC channels between main and the shell renderer. */
 export const IPC = {
+  // main → renderer
   focusRing: 'shell:focus-ring',
+  state: 'shell:state',
+  focusUrl: 'shell:focus-url',
+  // renderer → main
+  navigate: 'shell:navigate',
+  cancelEdit: 'shell:cancel-edit',
 } as const;
