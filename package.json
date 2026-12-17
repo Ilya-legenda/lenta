@@ -1,8 +1,18 @@
 {
   "name": "lenta",
+  "productName": "lenta",
   "version": "0.0.1",
   "description": "A scrollable-tiling web browser inspired by niri: tabs are columns on an infinite horizontal strip.",
   "license": "GPL-3.0-or-later",
+  "author": {
+    "name": "Ilya-legenda",
+    "email": "177551546+Ilya-legenda@users.noreply.github.com"
+  },
+  "homepage": "https://github.com/Ilya-legenda/lenta",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ilya-legenda/lenta.git"
+  },
   "private": true,
   "type": "module",
   "main": "dist/main.cjs",
@@ -11,7 +21,8 @@
     "dev": "node scripts/build.mjs --dev",
     "start": "npm run build && electron .",
     "test": "node --test \"src/**/*.test.ts\"",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.core.json"
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.core.json",
+    "icon": "electron scripts/render-icon.mjs"
   },
   "engines": {
     "node": ">=23.6"
