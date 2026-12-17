@@ -117,8 +117,28 @@ URL field: input with no dot and no space → search engine (configurable, defau
 
 ## Config (JSON in userData)
 
-Mod key, gap, default column width, width presets, search engine URL template, animation
-duration.
+`config.json` (created with defaults on first launch; macOS dev path:
+`~/Library/Application Support/niri-browser/`):
+
+```json
+{ "mod": "alt", "gap": 8, "widthPresets": ["1/3", "1/2", "2/3"], "defaultWidth": "1/2",
+  "searchUrl": "https://duckduckgo.com/?q=%s", "animationMs": 200 }
+```
+
+`mod` ∈ alt|ctrl|meta; fractions accept `"a/b"` or numbers in (0, 1]. Invalid settings fall back
+to their default individually with a console warning; a broken file is never overwritten.
+Read at startup only (restart to apply). `NIRI_BROWSER_USER_DATA` overrides the userData dir
+(tests/smoke scripts use a throwaway profile).
+
+## Session
+
+`session.json` in userData, versioned: columns → tabs `{url, title}` (`""` = new-tab page),
+`focusedTab`, `width` **as a fraction** (mapped to the nearest preset on restore, so editing
+presets never scrambles a session), `maximized`, plus `focusedColumn`. Written debounced (1 s,
+atomic temp+rename) on layout changes and navigations, and flushed synchronously on window
+`close`. Restore is **lazy**: tabs load the first time their view becomes visible; until then
+URL/title come from the session. Built via the engine's pure `restoreLayout` (drops empty
+columns, clamps indices). Only http(s)/file/about/data URLs are restored.
 
 ## Out of scope (for now)
 
@@ -174,5 +194,5 @@ Bookmarks, history UI, extensions, sync, downloads UI, multiple windows, setting
   `overviewPick`; main does `focusTab` + an un-animated relayout. Enter / click / Mod+O commit
   the selection; Escape returns to the tab focused at open. Other Mod actions are swallowed
   while the overview is open so the two states can't diverge.
-- Pure, unit-tested pieces of `main/` (`keybindings.ts`, `animator.ts`, `url-input.ts`) take no Electron imports;
+- Pure, unit-tested pieces of `main/` (`keybindings.ts`, `animator.ts`, `url-input.ts`, `config.ts`, `session.ts`) take no Electron imports;
   the animator gets an injected clock/scheduler.

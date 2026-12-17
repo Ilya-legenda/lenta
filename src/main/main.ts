@@ -1,17 +1,15 @@
 import { app, BrowserWindow, Menu } from 'electron';
+import { mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { DEFAULT_CONFIG } from './config.ts';
+import { loadConfig, type Config } from './config.ts';
+import { loadSession, SessionWriter } from './session.ts';
 import { Strip } from './strip.ts';
 
 const BACKGROUND = '#121212';
 
-// Hard-coded until the URL bar lands (step 3) and sessions are restored (step 6).
-const DEMO_URLS = [
-  'https://example.com',
-  'https://en.wikipedia.org/wiki/Tiling_window_manager',
-  'https://github.com/YaLTeR/niri',
-  'https://duckduckgo.com',
-];
+// Lets tests and experiments run against a throwaway profile instead of the real session.
+const userDataOverride = process.env['NIRI_BROWSER_USER_DATA'];
+if (userDataOverride) app.setPath('userData', userDataOverride);
 
 function installMenu(): void {
   if (process.platform === 'darwin') {
@@ -23,7 +21,7 @@ function installMenu(): void {
   }
 }
 
-function createWindow(): BrowserWindow {
+function createWindow(config: Config, dataDir: string): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -41,17 +39,32 @@ function createWindow(): BrowserWindow {
   win.setMenuBarVisibility(false);
   void win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 
-  const strip = new Strip(win, DEFAULT_CONFIG);
-  for (const url of DEMO_URLS) strip.openTab(url);
+  const strip = new Strip(win, config);
+  const session = loadSession(dataDir);
+  if (session) strip.restore(session);
+  else strip.openTab();
+
+  const writer = new SessionWriter(dataDir);
+  strip.onSessionChange = () => writer.schedule(() => strip.toSession());
+  // 'close' fires while the tabs still exist: save the final state synchronously.
+  win.on('close', () => {
+    writer.schedule(() => strip.toSession());
+    writer.flush();
+  });
   return win;
 }
 
 app.whenReady().then(() => {
+  const dataDir = app.getPath('userData');
+  mkdirSync(dataDir, { recursive: true });
+  const { config, warnings } = loadConfig(dataDir);
+  for (const warning of warnings) console.warn(`niri-browser config: ${warning}`);
+
   installMenu();
-  createWindow();
+  createWindow(config, dataDir);
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) createWindow(config, dataDir);
   });
 });
 

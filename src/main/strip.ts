@@ -2,12 +2,13 @@ import { screen, WebContentsView, type BrowserWindow, type Rectangle, type WebCo
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as layout from '../core/layout/index.ts';
-import type { Layout, LayoutState, TabId } from '../core/layout/index.ts';
+import type { ColumnSpec, Layout, LayoutState, TabId } from '../core/layout/index.ts';
 import { IPC, TOPBAR_HEIGHT } from '../shared/constants.ts';
 import type { OverviewPayload, OverviewTab, ScreenRect, ShellState } from '../shared/shell-api.ts';
 import { Animator } from './animator.ts';
-import type { Config } from './config.ts';
+import { nearestIndex, type Config } from './config.ts';
 import { matchAction, type Action } from './keybindings.ts';
+import type { Session, SessionColumn } from './session.ts';
 import { SnapshotStore } from './snapshots.ts';
 import { resolveInput } from './url-input.ts';
 
@@ -38,6 +39,10 @@ interface Tab {
   /** Last bounds passed to setBounds, to skip no-op calls. */
   bounds: Rectangle | undefined;
   visible: boolean;
+  /** Restored but not loaded yet: loaded the first time the view becomes visible ('' = new tab). */
+  pendingUrl: string | undefined;
+  /** Title from the saved session, shown until the page loads. */
+  savedTitle: string;
 }
 
 /**
@@ -50,8 +55,8 @@ export class Strip {
   readonly #config: Config;
   readonly #tabs = new Map<TabId, Tab>();
   readonly #animator: Animator;
-  #state: LayoutState = layout.createLayout();
-  #layout: Layout = layout.computeLayout(this.#state, 0, 0, 0);
+  #state: LayoutState;
+  #layout: Layout;
   #nextId = 1;
   #lastRing: ScreenRect | null = null;
   #lastShellState = '';
@@ -61,10 +66,14 @@ export class Strip {
   readonly #snapshotTimer: ReturnType<typeof setInterval>;
   /** While true, every view is hidden and the shell draws the overview from snapshots. */
   #overview = false;
+  /** Called after anything that belongs in the saved session changed (debounced by the caller). */
+  onSessionChange: (() => void) | undefined;
 
   constructor(win: BrowserWindow, config: Config) {
     this.#win = win;
     this.#config = config;
+    this.#state = layout.createLayout(this.#layoutOptions());
+    this.#layout = layout.computeLayout(this.#state, 0, 0, 0);
     this.#animator = new Animator({
       initial: 0,
       durationMs: config.animationMs,
@@ -88,7 +97,60 @@ export class Strip {
 
   /** Opens a tab in a new column right of the focused one. Without a URL: new-tab page + URL bar. */
   openTab(url?: string): TabId {
-    const id = `tab-${this.#nextId++}`;
+    const id = this.#newId();
+    const tab = this.#createTab(id);
+    this.#state = layout.addTab(this.#state, id);
+    this.#relayout(true);
+    this.#focusWebContents();
+    load(tab.view.webContents, url ?? NEW_TAB_URL);
+    if (url === undefined) this.#focusUrlField();
+    return id;
+  }
+
+  /**
+   * Rebuilds a saved session into an empty strip. Tabs load lazily, the first time they become
+   * visible, so restoring 50 tabs only loads the few on screen.
+   */
+  restore(session: Session): void {
+    const specs: ColumnSpec[] = session.columns.map((column) => ({
+      tabs: column.tabs.map((saved) => {
+        const id = this.#newId();
+        this.#createTab(id, saved);
+        return id;
+      }),
+      focusedTab: column.focusedTab,
+      widthIndex: nearestIndex(this.#config.widthPresets, column.width),
+      maximized: column.maximized,
+    }));
+    this.#state = layout.restoreLayout(specs, session.focusedColumn, this.#layoutOptions());
+    this.#relayout(false);
+    this.#focusWebContents();
+  }
+
+  /** Current strip as a session to save. */
+  toSession(): Session {
+    const columns: SessionColumn[] = this.#state.columns.map((column) => ({
+      tabs: column.tabs.map((id) => {
+        const tab = this.#tabs.get(id);
+        return tab ? { url: this.#tabUrl(tab), title: this.#tabTitle(tab) } : { url: '', title: '' };
+      }),
+      focusedTab: column.focusedTab,
+      width: this.#state.widthPresets[column.widthIndex] ?? 0.5,
+      maximized: column.maximized,
+    }));
+    return { version: 1, focusedColumn: this.#state.focusedColumn, columns };
+  }
+
+  #newId(): TabId {
+    return `tab-${this.#nextId++}`;
+  }
+
+  #layoutOptions(): layout.LayoutOptions {
+    return { widthPresets: this.#config.widthPresets, defaultWidthIndex: this.#config.defaultWidthIndex };
+  }
+
+  /** Creates and wires a tab's view (not yet in the layout). `lazy` tabs stay hidden and unloaded. */
+  #createTab(id: TabId, lazy?: { url: string; title: string }): Tab {
     const view = new WebContentsView({
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: true },
     });
@@ -111,27 +173,42 @@ export class Strip {
       }, 0);
     });
     const pushShellState = (): void => this.#pushShellState();
-    contents.on('did-navigate', pushShellState);
-    contents.on('did-navigate-in-page', pushShellState);
+    const pageChanged = (): void => {
+      this.#pushShellState();
+      this.onSessionChange?.();
+    };
+    contents.on('did-navigate', pageChanged);
+    contents.on('did-navigate-in-page', pageChanged);
     contents.on('did-start-loading', pushShellState);
     contents.on('did-stop-loading', () => {
       pushShellState();
       // First good snapshot for tabs that loaded while merely pre-warmed (or before scrolling away).
       if (this.#tabs.get(id)?.visible && !this.#overview) void this.#capture(id);
     });
-    contents.on('page-title-updated', pushShellState);
+    contents.on('page-title-updated', pageChanged);
     // Covers contents closed by the page itself (window.close()) or crashing for good.
     contents.on('destroyed', () => this.#removeTab(id));
     this.attachKeybindings(contents);
 
     this.#win.contentView.addChildView(view);
-    this.#tabs.set(id, { id, view, bounds: undefined, visible: true });
-    this.#state = layout.addTab(this.#state, id);
-    this.#relayout(true);
-    this.#focusWebContents();
-    load(contents, url ?? NEW_TAB_URL);
-    if (url === undefined) this.#focusUrlField();
-    return id;
+    if (lazy) view.setVisible(false);
+    const tab: Tab = { id, view, bounds: undefined, visible: !lazy, pendingUrl: lazy?.url, savedTitle: lazy?.title ?? '' };
+    this.#tabs.set(id, tab);
+    return tab;
+  }
+
+  /** URL to show and save: the pending one for unloaded tabs; '' for the new-tab page. */
+  #tabUrl(tab: Tab): string {
+    if (tab.pendingUrl !== undefined) return tab.pendingUrl;
+    const contents = tab.view.webContents;
+    const url = contents.isDestroyed() ? '' : contents.getURL();
+    return url === NEW_TAB_URL ? '' : url;
+  }
+
+  #tabTitle(tab: Tab): string {
+    const contents = tab.view.webContents;
+    if (tab.pendingUrl !== undefined || contents.isDestroyed()) return tab.savedTitle;
+    return contents.getTitle() || tab.savedTitle;
   }
 
   /** Routes Mod-bindings pressed in `contents` (a tab or the shell) to `dispatch`. */
@@ -244,13 +321,7 @@ export class Strip {
     const { width, height } = this.#viewport();
     const tabs: Record<TabId, OverviewTab> = {};
     for (const [id, tab] of this.#tabs) {
-      const contents = tab.view.webContents;
-      const url = contents.isDestroyed() ? '' : contents.getURL();
-      tabs[id] = {
-        title: contents.isDestroyed() ? '' : contents.getTitle(),
-        url: url === NEW_TAB_URL ? '' : url,
-        snapshot: this.#snapshots.get(id),
-      };
+      tabs[id] = { title: this.#tabTitle(tab), url: this.#tabUrl(tab), snapshot: this.#snapshots.get(id) };
     }
     const payload: OverviewPayload = {
       state: this.#state,
@@ -305,6 +376,7 @@ export class Strip {
     // Rects may have changed even when the offset didn't (e.g. resize, insert).
     this.#applyFrame(this.#animator.value);
     this.#pushShellState();
+    this.onSessionChange?.();
   }
 
   #applyFrame(offset: number): void {
@@ -329,6 +401,10 @@ export class Strip {
         tab.visible = visible;
         tab.view.setVisible(visible);
         visibilityChanged = true;
+        if (visible && tab.pendingUrl !== undefined) {
+          load(tab.view.webContents, tab.pendingUrl || NEW_TAB_URL);
+          tab.pendingUrl = undefined;
+        }
       }
       const bounds = { x: Math.round(rect.x - offset), y: rect.y + TOPBAR_HEIGHT, width: rect.width, height: rect.height };
       if (rect.focused && !this.#overview) ring = bounds;
@@ -378,10 +454,11 @@ export class Strip {
   /** Sends URL bar + minimap state (and updates the window title) when anything changed. */
   #pushShellState(force = false): void {
     if (this.#win.isDestroyed()) return;
+    const id = layout.focusedTabId(this.#state);
+    const tab = id === undefined ? undefined : this.#tabs.get(id);
     const contents = this.#focusedContents();
-    const url = contents?.getURL() ?? '';
     const state: ShellState = {
-      url: url === NEW_TAB_URL ? '' : url,
+      url: tab ? this.#tabUrl(tab) : '',
       loading: contents?.isLoading() ?? false,
       columns: this.#state.columns.map((column, index) => ({
         tabs: column.tabs.length,
@@ -389,7 +466,7 @@ export class Strip {
         focused: index === this.#state.focusedColumn,
       })),
     };
-    const title = contents?.getTitle();
+    const title = tab ? this.#tabTitle(tab) : '';
     this.#win.setTitle(title ? `${title} — niri-browser` : 'niri-browser');
 
     const key = JSON.stringify(state);

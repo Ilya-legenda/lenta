@@ -23,3 +23,5 @@ export {
 } from './operations.ts';
 export type { LayoutOptions, TabPosition } from './operations.ts';
 export { columnWidth, computeLayout } from './compute-layout.ts';
+export { restoreLayout } from './restore.ts';
+export type { ColumnSpec } from './restore.ts';
