@@ -12,8 +12,13 @@ export const IPC = {
   focusUrl: 'shell:focus-url',
   overviewOpen: 'shell:overview-open',
   overviewClose: 'shell:overview-close',
+  findOpen: 'shell:find-open',
+  findClose: 'shell:find-close',
+  findResult: 'shell:find-result',
   // renderer → main
   navigate: 'shell:navigate',
   cancelEdit: 'shell:cancel-edit',
   overviewPick: 'shell:overview-pick',
+  find: 'shell:find',
+  findStop: 'shell:find-stop',
 } as const;

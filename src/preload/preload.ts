@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/constants.ts';
-import type { OverviewPayload, ScreenRect, ShellApi, ShellState } from '../shared/shell-api.ts';
+import type { FindResult, OverviewPayload, ScreenRect, ShellApi, ShellState } from '../shared/shell-api.ts';
 
 const api: ShellApi = {
   platform: process.platform,
@@ -21,6 +21,21 @@ const api: ShellApi = {
   },
   overviewPick(tabId) {
     ipcRenderer.send(IPC.overviewPick, tabId);
+  },
+  onFindOpen(listener) {
+    ipcRenderer.on(IPC.findOpen, () => listener());
+  },
+  onFindClose(listener) {
+    ipcRenderer.on(IPC.findClose, () => listener());
+  },
+  onFindResult(listener) {
+    ipcRenderer.on(IPC.findResult, (_event, result: FindResult) => listener(result));
+  },
+  find(text, forward, newSearch) {
+    ipcRenderer.send(IPC.find, text, forward, newSearch);
+  },
+  stopFind() {
+    ipcRenderer.send(IPC.findStop);
   },
   navigate(text) {
     ipcRenderer.send(IPC.navigate, text);

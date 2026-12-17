@@ -42,6 +42,13 @@ export interface OverviewPayload {
   readonly tabs: Readonly<Record<TabId, OverviewTab>>;
 }
 
+/** Find-in-page progress for the focused tab. */
+export interface FindResult {
+  /** 1-based index of the highlighted match; 0 when there are none. */
+  readonly active: number;
+  readonly matches: number;
+}
+
 /** API the preload exposes to the shell renderer as `window.shell`. Grows with each step. */
 export interface ShellApi {
   readonly platform: string;
@@ -55,6 +62,15 @@ export interface ShellApi {
   onOverviewClose(listener: () => void): void;
   /** The overview finished zooming back in on `tabId`: focus it and show live views again. */
   overviewPick(tabId: TabId): void;
+  /** Main asks the find bar to open and take focus (Cmd/Ctrl+F). */
+  onFindOpen(listener: () => void): void;
+  /** Main closed find (e.g. focus moved to another tab). */
+  onFindClose(listener: () => void): void;
+  onFindResult(listener: (result: FindResult) => void): void;
+  /** Search the find tab. `newSearch` starts over (text changed); otherwise steps to the next match. */
+  find(text: string, forward: boolean, newSearch: boolean): void;
+  /** User closed the find bar: clear it and give focus back to the page. */
+  stopFind(): void;
   /** Load what the user typed into the focused tab. */
   navigate(text: string): void;
   /** User left the URL field (Escape): give keyboard focus back to the focused tab. */

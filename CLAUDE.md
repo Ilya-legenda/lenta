@@ -213,6 +213,15 @@ Bookmarks, history UI, extensions, sync, downloads UI, multiple windows, setting
   with Google" flows rely on this. noopener links get no opener, as the page asked.
   `outlivesOpener: true`: closing the opener tab never closes the popup's column. Never a
   native window.
+- **Two modifier families** (`main/keybindings.ts`): `mod` (configurable, strip navigation) and
+  `primary` (Cmd on macOS, Ctrl elsewhere) for browser keys — find, zoom, devtools. Each
+  binding lists its exact modifier tokens; Mod bindings are listed first and win if Mod and
+  primary are the same key. `effectiveChords` + a test guard against conflicts per platform.
+- **Find in page:** Cmd/Ctrl+F opens a find field in the top bar bound to the focused tab
+  (`#findTabId`); results come from `found-in-page` (finalUpdate). Electron's
+  `findInPage({ findNext: true })` means *start a new session* — used when the text changes.
+  Moving focus to another tab ends find (checked in `#pushShellState`). Escape keeps the
+  current match selected.
 - **URL field** (`main/url-input.ts`): scheme → as is; `localhost[:port]` → http; contains a
   space or no dot → search (`config.searchUrl`, `%s`); otherwise https://. While editing, state
   pushes don't overwrite the field; "editing" = `document.hasFocus() && activeElement === field`

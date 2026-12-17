@@ -85,6 +85,8 @@ export class Strip {
   readonly #discardTimer: ReturnType<typeof setInterval> | undefined;
   /** While true, every view is hidden and the shell draws the overview from snapshots. */
   #overview = false;
+  /** Tab the find bar is searching; undefined while find is closed. */
+  #findTabId: TabId | undefined;
   /** Called after anything that belongs in the saved session changed (debounced by the caller). */
   onSessionChange: (() => void) | undefined;
 
@@ -109,6 +111,11 @@ export class Strip {
     shell.ipc.on(IPC.navigate, (_event, text: string) => this.#navigate(text));
     shell.ipc.on(IPC.cancelEdit, () => this.#focusWebContents());
     shell.ipc.on(IPC.overviewPick, (_event, id: TabId) => this.#closeOverview(id));
+    shell.ipc.on(IPC.find, (_event, text: string, forward: boolean, newSearch: boolean) => this.#find(text, forward, newSearch));
+    shell.ipc.on(IPC.findStop, () => {
+      this.#stopFind();
+      this.#focusWebContents();
+    });
     this.#snapshotTimer = setInterval(() => this.#captureVisible(), SNAPSHOT_INTERVAL_MS);
     const discardAfterMs = config.discardAfterMinutes * 60_000;
     if (discardAfterMs > 0) {
@@ -245,6 +252,10 @@ export class Strip {
       if (this.#tabs.get(id)?.visible && !this.#overview) void this.#capture(id);
     });
     contents.on('page-title-updated', pageChanged);
+    contents.on('found-in-page', (_event, result) => {
+      if (id !== this.#findTabId || !result.finalUpdate || !this.#currentTab(id, contents)) return;
+      this.#win.webContents.send(IPC.findResult, { active: result.activeMatchOrdinal, matches: result.matches });
+    });
     contents.on('render-process-gone', (_event, details) => {
       const tab = this.#currentTab(id, contents);
       if (!tab || details.reason === 'clean-exit' || contents.isDestroyed()) return;
@@ -303,7 +314,7 @@ export class Strip {
   /** Routes Mod-bindings pressed in `contents` (a tab or the shell) to `dispatch`. */
   attachKeybindings(contents: WebContents): void {
     contents.on('before-input-event', (event, input) => {
-      const action = matchAction(input, this.#config.mod);
+      const action = matchAction(input, this.#config.mod, process.platform);
       if (action && this.dispatch(action)) event.preventDefault();
     });
   }
@@ -335,6 +346,15 @@ export class Strip {
       case 'edit-url':
         this.#focusUrlField();
         return true;
+      case 'find': {
+        const id = layout.focusedTabId(this.#state);
+        if (id === undefined || !contents) return true;
+        if (this.#findTabId !== undefined && this.#findTabId !== id) this.#stopFind();
+        this.#findTabId = id;
+        this.#win.webContents.focus();
+        this.#win.webContents.send(IPC.findOpen);
+        return true;
+      }
       case 'back':
         if (contents?.navigationHistory.canGoBack()) contents.navigationHistory.goBack();
         return true;
@@ -479,6 +499,28 @@ export class Strip {
     return tab ? this.#snapshots.capture(id, tab.view.webContents) : Promise.resolve();
   }
 
+  /** Runs a search in the find tab; empty text just clears the highlights. */
+  #find(text: string, forward: boolean, newSearch: boolean): void {
+    const id = this.#findTabId;
+    const contents = id === undefined ? undefined : this.#tabs.get(id)?.view.webContents;
+    if (!contents || contents.isDestroyed()) return;
+    if (text === '') {
+      contents.stopFindInPage('clearSelection');
+      this.#win.webContents.send(IPC.findResult, { active: 0, matches: 0 });
+      return;
+    }
+    // Electron's `findNext: true` means "start a new find session" (initial request).
+    contents.findInPage(text, { forward, findNext: newSearch });
+  }
+
+  /** Ends find in its tab, keeping the current match selected (like other browsers). */
+  #stopFind(): void {
+    const id = this.#findTabId;
+    this.#findTabId = undefined;
+    const contents = id === undefined ? undefined : this.#tabs.get(id)?.view.webContents;
+    if (contents && !contents.isDestroyed()) contents.stopFindInPage('keepSelection');
+  }
+
   #focusUrlField(): void {
     this.#win.webContents.focus();
     this.#win.webContents.send(IPC.focusUrl);
@@ -579,6 +621,11 @@ export class Strip {
   #pushShellState(force = false): void {
     if (this.#win.isDestroyed()) return;
     const id = layout.focusedTabId(this.#state);
+    // Find belongs to one tab: moving focus elsewhere (keys, click, close, overview) ends it.
+    if (this.#findTabId !== undefined && this.#findTabId !== id) {
+      this.#stopFind();
+      this.#win.webContents.send(IPC.findClose);
+    }
     const tab = id === undefined ? undefined : this.#tabs.get(id);
     const contents = this.#focusedContents();
     const state: ShellState = {

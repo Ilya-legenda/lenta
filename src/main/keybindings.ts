@@ -22,7 +22,12 @@ export type Action =
   | 'toggle-overview'
   | 'back'
   | 'forward'
-  | 'reload';
+  | 'reload'
+  | 'find'
+  | 'zoom-in'
+  | 'zoom-out'
+  | 'zoom-reset'
+  | 'devtools';
 
 /** The subset of Electron's `Input` (before-input-event) that matching needs. */
 export interface KeyInput {
@@ -34,39 +39,92 @@ export interface KeyInput {
   readonly shift: boolean;
 }
 
+/**
+ * A modifier in a binding. `mod` is the configurable Mod (strip navigation); `primary` is the
+ * platform's usual browser modifier (Cmd on macOS, Ctrl elsewhere) for find/zoom/devtools.
+ */
+type ModToken = 'mod' | 'primary' | 'shift' | 'alt';
+
 interface Binding {
   /** Physical key (`KeyboardEvent.code`), layout- and Option-independent. */
   readonly code: string;
-  readonly shift: boolean;
+  /** Exactly these modifiers must be held, no others. */
+  readonly mods: readonly ModToken[];
   readonly action: Action;
+  /** Limit to macOS or to everything else; both when absent. */
+  readonly platform?: 'mac' | 'other';
 }
 
+/** Mod bindings come first: if Mod and primary resolve to the same key, Mod wins. */
 export const BINDINGS: readonly Binding[] = [
-  { code: 'KeyH', shift: false, action: 'focus-column-left' },
-  { code: 'KeyL', shift: false, action: 'focus-column-right' },
-  { code: 'KeyJ', shift: false, action: 'focus-tab-down' },
-  { code: 'KeyK', shift: false, action: 'focus-tab-up' },
-  { code: 'KeyH', shift: true, action: 'move-column-left' },
-  { code: 'KeyL', shift: true, action: 'move-column-right' },
-  { code: 'KeyT', shift: false, action: 'new-tab' },
-  { code: 'KeyW', shift: false, action: 'close-tab' },
-  { code: 'KeyE', shift: false, action: 'edit-url' },
-  { code: 'KeyR', shift: false, action: 'cycle-width' },
-  { code: 'KeyF', shift: false, action: 'toggle-maximize' },
-  { code: 'Comma', shift: false, action: 'consume-into-column' },
-  { code: 'Period', shift: false, action: 'expel-from-column' },
-  { code: 'KeyO', shift: false, action: 'toggle-overview' },
-  { code: 'BracketLeft', shift: false, action: 'back' },
-  { code: 'BracketRight', shift: false, action: 'forward' },
-  { code: 'KeyR', shift: true, action: 'reload' },
+  { code: 'KeyH', mods: ['mod'], action: 'focus-column-left' },
+  { code: 'KeyL', mods: ['mod'], action: 'focus-column-right' },
+  { code: 'KeyJ', mods: ['mod'], action: 'focus-tab-down' },
+  { code: 'KeyK', mods: ['mod'], action: 'focus-tab-up' },
+  { code: 'KeyH', mods: ['mod', 'shift'], action: 'move-column-left' },
+  { code: 'KeyL', mods: ['mod', 'shift'], action: 'move-column-right' },
+  { code: 'KeyT', mods: ['mod'], action: 'new-tab' },
+  { code: 'KeyW', mods: ['mod'], action: 'close-tab' },
+  { code: 'KeyE', mods: ['mod'], action: 'edit-url' },
+  { code: 'KeyR', mods: ['mod'], action: 'cycle-width' },
+  { code: 'KeyF', mods: ['mod'], action: 'toggle-maximize' },
+  { code: 'Comma', mods: ['mod'], action: 'consume-into-column' },
+  { code: 'Period', mods: ['mod'], action: 'expel-from-column' },
+  { code: 'KeyO', mods: ['mod'], action: 'toggle-overview' },
+  { code: 'BracketLeft', mods: ['mod'], action: 'back' },
+  { code: 'BracketRight', mods: ['mod'], action: 'forward' },
+  { code: 'KeyR', mods: ['mod', 'shift'], action: 'reload' },
+
+  { code: 'KeyF', mods: ['primary'], action: 'find' },
+  { code: 'Equal', mods: ['primary'], action: 'zoom-in' },
+  { code: 'Equal', mods: ['primary', 'shift'], action: 'zoom-in' },
+  { code: 'NumpadAdd', mods: ['primary'], action: 'zoom-in' },
+  { code: 'Minus', mods: ['primary'], action: 'zoom-out' },
+  { code: 'NumpadSubtract', mods: ['primary'], action: 'zoom-out' },
+  { code: 'Digit0', mods: ['primary'], action: 'zoom-reset' },
+  { code: 'Numpad0', mods: ['primary'], action: 'zoom-reset' },
+  { code: 'KeyI', mods: ['primary', 'alt'], action: 'devtools', platform: 'mac' },
+  { code: 'KeyI', mods: ['primary', 'shift'], action: 'devtools', platform: 'other' },
+  { code: 'F12', mods: [], action: 'devtools', platform: 'other' },
 ];
 
-/** Returns the bound action for a keyDown with exactly Mod (+ optional Shift) held, if any. */
-export function matchAction(input: KeyInput, mod: ModKey): Action | undefined {
-  if (input.type !== 'keyDown') return undefined;
-  const held: Record<ModKey, boolean> = { alt: input.alt, ctrl: input.control, meta: input.meta };
-  for (const key of Object.keys(held) as ModKey[]) {
-    if (held[key] !== (key === mod)) return undefined;
+interface Held {
+  alt: boolean;
+  ctrl: boolean;
+  meta: boolean;
+  shift: boolean;
+}
+
+/** The exact physical modifiers a binding needs on this platform with this Mod. */
+function resolve(mods: readonly ModToken[], mod: ModKey, platform: string): Held {
+  const held: Held = { alt: false, ctrl: false, meta: false, shift: false };
+  for (const token of mods) {
+    if (token === 'mod') held[mod] = true;
+    else if (token === 'primary') held[platform === 'darwin' ? 'meta' : 'ctrl'] = true;
+    else held[token] = true;
   }
-  return BINDINGS.find((b) => b.code === input.code && b.shift === input.shift)?.action;
+  return held;
+}
+
+function appliesTo(binding: Binding, platform: string): boolean {
+  if (!binding.platform) return true;
+  return (binding.platform === 'mac') === (platform === 'darwin');
+}
+
+/** Returns the bound action for a keyDown with exactly a binding's modifiers held, if any. */
+export function matchAction(input: KeyInput, mod: ModKey, platform: string): Action | undefined {
+  if (input.type !== 'keyDown') return undefined;
+  return BINDINGS.find((b) => {
+    if (b.code !== input.code || !appliesTo(b, platform)) return false;
+    const need = resolve(b.mods, mod, platform);
+    return need.alt === input.alt && need.ctrl === input.control && need.meta === input.meta && need.shift === input.shift;
+  })?.action;
+}
+
+/** Bindings in effect on a platform as `code+modifiers` keys (for conflict checks). */
+export function effectiveChords(mod: ModKey, platform: string): string[] {
+  return BINDINGS.filter((b) => appliesTo(b, platform)).map((b) => {
+    const h = resolve(b.mods, mod, platform);
+    return `${b.code}${h.alt ? '+alt' : ''}${h.ctrl ? '+ctrl' : ''}${h.meta ? '+meta' : ''}${h.shift ? '+shift' : ''}`;
+  });
 }

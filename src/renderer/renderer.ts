@@ -78,6 +78,48 @@ urlField.addEventListener('blur', discardEdit);
 window.addEventListener('blur', discardEdit);
 
 // ---------------------------------------------------------------------------------------------
+// Find in page: Enter / Shift+Enter step through matches, Escape closes.
+
+const findBar = document.getElementById('find')!;
+const findInput = document.getElementById('find-input') as HTMLInputElement;
+const findCount = document.getElementById('find-count')!;
+
+function hideFind(): void {
+  findBar.hidden = true;
+  findCount.textContent = '';
+}
+
+window.shell.onFindOpen(() => {
+  findBar.hidden = false;
+  findInput.focus();
+  findInput.select();
+  // Reopening keeps the last query (like other browsers): search it again right away.
+  if (findInput.value) window.shell.find(findInput.value, true, true);
+});
+window.shell.onFindClose(hideFind);
+window.shell.onFindResult(({ active, matches }) => {
+  if (!findInput.value) findCount.textContent = '';
+  else findCount.textContent = matches === 0 ? 'No results' : `${active}/${matches}`;
+});
+
+findInput.addEventListener('input', () => {
+  if (!findInput.value) findCount.textContent = '';
+  window.shell.find(findInput.value, true, true);
+});
+
+findInput.addEventListener('keydown', (event) => {
+  if (event.isComposing) return;
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    if (findInput.value) window.shell.find(findInput.value, !event.shiftKey, false);
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    hideFind();
+    window.shell.stopFind();
+  }
+});
+
+// ---------------------------------------------------------------------------------------------
 // Minimap: one group of dots per column, one dot per tab.
 
 function renderMinimap(state: ShellState): void {

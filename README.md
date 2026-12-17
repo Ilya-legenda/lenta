@@ -56,6 +56,13 @@ layout.
 | `Mod+[` / `Mod+]` | Back / forward |
 | `Mod+Shift+R` | Reload |
 
+**Browser keys** use the platform's usual modifier, **Cmd** on macOS and **Ctrl** elsewhere,
+so they never clash with `Mod`:
+
+| Keys | Action |
+|------|--------|
+| `Cmd+F` | Find in page (`Enter` / `Shift+Enter`: next / previous, `Escape`: close) |
+
 **Address bar:** `Enter` loads, `Escape` returns to the page. Text without a dot, or with a
 space, goes to the search engine. `localhost:3000` is treated as an address.
 

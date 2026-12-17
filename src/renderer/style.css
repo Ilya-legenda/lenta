@@ -48,6 +48,34 @@ body {
   border-color: var(--accent);
 }
 
+#find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#find[hidden] {
+  display: none;
+}
+
+#find-input {
+  width: 200px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--field-bg);
+  color: var(--fg);
+  font: inherit;
+  outline: none;
+}
+
+#find-count {
+  min-width: 64px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 #minimap {
   display: flex;
   align-items: center;
