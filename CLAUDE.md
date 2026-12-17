@@ -222,6 +222,11 @@ Bookmarks, history UI, extensions, sync, downloads UI, multiple windows, setting
   `findInPage({ findNext: true })` means *start a new session* — used when the text changes.
   Moving focus to another tab ends find (checked in `#pushShellState`). Escape keeps the
   current match selected.
+- **Zoom** (`main/zoom.ts`, Chrome's 25–500% ladder): Cmd/Ctrl+=/−/0 and `zoom-changed`
+  (Ctrl+wheel; Electron only reports it) call `setZoomFactor`. Chromium keeps zoom **per site**
+  in memory (same-site tabs follow; not persisted across restarts). The top bar shows a badge
+  when the focused tab isn't at 100% (`ShellState.zoom`). Synthetic wheel events don't trigger
+  `zoom-changed`, so wheel zoom is untested by smoke scripts.
 - **URL field** (`main/url-input.ts`): scheme → as is; `localhost[:port]` → http; contains a
   space or no dot → search (`config.searchUrl`, `%s`); otherwise https://. While editing, state
   pushes don't overwrite the field; "editing" = `document.hasFocus() && activeElement === field`

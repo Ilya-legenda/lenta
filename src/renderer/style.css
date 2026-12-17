@@ -48,6 +48,18 @@ body {
   border-color: var(--accent);
 }
 
+#zoom {
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--field-bg);
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+#zoom[hidden] {
+  display: none;
+}
+
 #find {
   display: flex;
   align-items: center;

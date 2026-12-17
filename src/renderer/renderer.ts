@@ -18,8 +18,9 @@ const ring = document.getElementById('focus-ring')!;
 const urlField = document.getElementById('url') as HTMLInputElement;
 const minimap = document.getElementById('minimap')!;
 const topbar = document.getElementById('topbar')!;
+const zoomBadge = document.getElementById('zoom')!;
 
-let current: ShellState = { url: '', loading: false, columns: [] };
+let current: ShellState = { url: '', loading: false, zoom: 1, columns: [] };
 
 // ---------------------------------------------------------------------------------------------
 // Focus ring
@@ -46,6 +47,8 @@ window.shell.onState((state) => {
   current = state;
   if (!editingUrl()) urlField.value = state.url;
   topbar.classList.toggle('loading', state.loading);
+  zoomBadge.hidden = state.zoom === 1;
+  zoomBadge.textContent = `${Math.round(state.zoom * 100)}%`;
   renderMinimap(state);
 });
 

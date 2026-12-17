@@ -12,6 +12,7 @@ import { matchAction, type Action } from './keybindings.ts';
 import type { Session, SessionColumn } from './session.ts';
 import { SnapshotStore } from './snapshots.ts';
 import { resolveInput } from './url-input.ts';
+import { nextZoom } from './zoom.ts';
 
 const NEW_TAB_URL = pathToFileURL(path.join(__dirname, 'renderer', 'newtab.html')).href;
 const CRASHED_URL = pathToFileURL(path.join(__dirname, 'renderer', 'crashed.html')).href;
@@ -252,6 +253,10 @@ export class Strip {
       if (this.#tabs.get(id)?.visible && !this.#overview) void this.#capture(id);
     });
     contents.on('page-title-updated', pageChanged);
+    // Cmd/Ctrl + mouse wheel or trackpad: Electron only reports it; apply the same steps as the keys.
+    contents.on('zoom-changed', (_event, direction) => {
+      if (this.#currentTab(id, contents)) this.#zoom(contents, direction);
+    });
     contents.on('found-in-page', (_event, result) => {
       if (id !== this.#findTabId || !result.finalUpdate || !this.#currentTab(id, contents)) return;
       this.#win.webContents.send(IPC.findResult, { active: result.activeMatchOrdinal, matches: result.matches });
@@ -355,6 +360,16 @@ export class Strip {
         this.#win.webContents.send(IPC.findOpen);
         return true;
       }
+      case 'zoom-in':
+      case 'zoom-out':
+        if (contents) this.#zoom(contents, action === 'zoom-in' ? 'in' : 'out');
+        return true;
+      case 'zoom-reset':
+        if (contents) {
+          contents.setZoomFactor(1);
+          this.#pushShellState();
+        }
+        return true;
       case 'back':
         if (contents?.navigationHistory.canGoBack()) contents.navigationHistory.goBack();
         return true;
@@ -499,6 +514,15 @@ export class Strip {
     return tab ? this.#snapshots.capture(id, tab.view.webContents) : Promise.resolve();
   }
 
+  /**
+   * Steps page zoom. Chromium keeps zoom per site, so other tabs of the same site follow and a
+   * new site starts at 100%.
+   */
+  #zoom(contents: WebContents, direction: 'in' | 'out'): void {
+    contents.setZoomFactor(nextZoom(contents.getZoomFactor(), direction));
+    this.#pushShellState();
+  }
+
   /** Runs a search in the find tab; empty text just clears the highlights. */
   #find(text: string, forward: boolean, newSearch: boolean): void {
     const id = this.#findTabId;
@@ -631,6 +655,7 @@ export class Strip {
     const state: ShellState = {
       url: tab ? this.#tabUrl(tab) : '',
       loading: contents?.isLoading() ?? false,
+      zoom: contents ? Math.round(contents.getZoomFactor() * 100) / 100 : 1,
       columns: this.#state.columns.map((column, index) => ({
         tabs: column.tabs.length,
         focusedTab: column.focusedTab,

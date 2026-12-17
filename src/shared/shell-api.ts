@@ -19,6 +19,8 @@ export interface ShellState {
   /** URL of the focused tab; empty for the new-tab page. */
   readonly url: string;
   readonly loading: boolean;
+  /** Page zoom factor of the focused tab (1 = 100%). */
+  readonly zoom: number;
   readonly columns: readonly MinimapColumn[];
 }
 
