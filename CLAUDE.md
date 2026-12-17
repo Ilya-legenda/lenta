@@ -2,7 +2,7 @@
 
 The app was developed as "niri-browser" and renamed to **lenta** (Russian «лента», the strip);
 the GitHub repo is `Ilya-legenda/lenta`, licensed GPL-3.0-or-later like niri. The local
-folder may still be called `niri-browser`.
+checkout lives in `~/lenta-browser`.
 
 An open-source desktop web browser inspired by **niri** (the scrollable-tiling Wayland
 compositor). There is no tab bar: tabs are columns on an infinite horizontal strip, navigated
