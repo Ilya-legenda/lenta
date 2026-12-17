@@ -227,6 +227,9 @@ Bookmarks, history UI, extensions, sync, downloads UI, multiple windows, setting
   in memory (same-site tabs follow; not persisted across restarts). The top bar shows a badge
   when the focused tab isn't at 100% (`ShellState.zoom`). Synthetic wheel events don't trigger
   `zoom-changed`, so wheel zoom is untested by smoke scripts.
+- **DevTools:** Cmd+Option+I (macOS) / Ctrl+Shift+I or F12 toggle them for the focused tab in
+  `mode: 'detach'` (a column is too narrow to dock them) — the only extra native window. A tab
+  with DevTools open is never discarded.
 - **URL field** (`main/url-input.ts`): scheme → as is; `localhost[:port]` → http; contains a
   space or no dot → search (`config.searchUrl`, `%s`); otherwise https://. While editing, state
   pushes don't overwrite the field; "editing" = `document.hasFocus() && activeElement === field`

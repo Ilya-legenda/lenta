@@ -63,6 +63,7 @@ so they never clash with `Mod`:
 |------|--------|
 | `Cmd+F` | Find in page (`Enter` / `Shift+Enter`: next / previous, `Escape`: close) |
 | `Cmd+=` / `Cmd+-` / `Cmd+0` | Zoom in / out / reset (per site, like Chrome; also Ctrl + mouse wheel) |
+| `Cmd+Option+I` (macOS), `Ctrl+Shift+I` or `F12` | Toggle DevTools for the focused tab, in a separate window |
 
 **Address bar:** `Enter` loads, `Escape` returns to the page. Text without a dot, or with a
 space, goes to the search engine. `localhost:3000` is treated as an address.

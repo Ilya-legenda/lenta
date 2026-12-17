@@ -370,6 +370,9 @@ export class Strip {
           this.#pushShellState();
         }
         return true;
+      case 'devtools':
+        if (contents) this.#toggleDevTools(contents);
+        return true;
       case 'back':
         if (contents?.navigationHistory.canGoBack()) contents.navigationHistory.goBack();
         return true;
@@ -486,7 +489,9 @@ export class Strip {
         audible: !contents.isDestroyed() && contents.isCurrentlyAudible(),
         lastTypedAt: tab.lastTypedAt,
       };
-      if (shouldDiscard(candidate, now, thresholdMs)) this.#discard(tab);
+      // Discarding would also close the tab's DevTools window under the user's hands.
+      const inspected = !contents.isDestroyed() && contents.isDevToolsOpened();
+      if (!inspected && shouldDiscard(candidate, now, thresholdMs)) this.#discard(tab);
     }
   }
 
@@ -521,6 +526,21 @@ export class Strip {
   #zoom(contents: WebContents, direction: 'in' | 'out'): void {
     contents.setZoomFactor(nextZoom(contents.getZoomFactor(), direction));
     this.#pushShellState();
+  }
+
+  /** DevTools open in their own window: a column (often 1/2 or 1/3 wide) is too narrow to dock them. */
+  #toggleDevTools(contents: WebContents): void {
+    if (contents.isDevToolsOpened()) {
+      contents.closeDevTools();
+      return;
+    }
+    let site = contents.getURL();
+    try {
+      site = new URL(site).host || site;
+    } catch {
+      // keep the raw URL
+    }
+    contents.openDevTools({ mode: 'detach', activate: true, title: `DevTools — ${site}` });
   }
 
   /** Runs a search in the find tab; empty text just clears the highlights. */
