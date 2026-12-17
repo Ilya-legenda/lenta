@@ -1,0 +1,13 @@
+{
+  // Purity guard for the layout engine: no DOM lib, no Node/Electron types, and Node-style
+  // ESM resolution (explicit .ts extensions). Any leak of a platform API fails typecheck here.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "lib": ["ES2023"],
+    "types": []
+  },
+  "include": ["src/core"],
+  "exclude": ["src/core/**/*.test.ts"]
+}

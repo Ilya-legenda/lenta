@@ -1,0 +1,24 @@
+{
+  "name": "niri-browser",
+  "version": "0.0.1",
+  "description": "A scrollable-tiling web browser inspired by niri: tabs are columns on an infinite horizontal strip.",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs --dev",
+    "start": "npm run build && electron .",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.core.json"
+  },
+  "engines": {
+    "node": ">=23.6"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "electron": "^45.8.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

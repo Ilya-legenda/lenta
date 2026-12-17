@@ -1,0 +1,25 @@
+// Pure scrollable-tiling layout engine. No Electron, DOM or Node imports — keep it that way
+// (enforced by tsconfig.core.json and purity.test.ts).
+export type { Column, ColumnRect, Layout, LayoutState, Rect, TabId, TabRect } from './types.ts';
+export {
+  DEFAULT_WIDTH_PRESETS,
+  addTab,
+  closeTab,
+  consumeIntoColumn,
+  createLayout,
+  cycleWidth,
+  expelFromColumn,
+  findTab,
+  focusDown,
+  focusLeft,
+  focusRight,
+  focusTab,
+  focusUp,
+  focusedTabId,
+  moveColumnLeft,
+  moveColumnRight,
+  setViewOffset,
+  toggleMaximize,
+} from './operations.ts';
+export type { LayoutOptions, TabPosition } from './operations.ts';
+export { columnWidth, computeLayout } from './compute-layout.ts';
