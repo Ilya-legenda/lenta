@@ -1,0 +1,138 @@
+# niri-browser — brief, architecture & conventions
+
+An open-source desktop web browser inspired by **niri** (the scrollable-tiling Wayland
+compositor). There is no tab bar: tabs are columns on an infinite horizontal strip, navigated
+with the keyboard. Targets macOS (primary dev: Apple Silicon), Linux and Windows.
+
+## Core concept (copy niri's behavior)
+
+- Each tab is a window on an infinite horizontal strip of columns. Opening a new tab inserts a
+  new column **to the right of the focused one**. Existing columns **never resize** when a tab
+  is added.
+- A column can hold several tabs stacked vertically, sharing its height equally.
+- The viewport scrolls horizontally to keep the focused column fully visible, **moving as little
+  as possible** (niri's default "never center"). Scrolling is animated (~200 ms, ease-out).
+- Column width presets: 1/3, 1/2, 2/3 of the viewport. One key cycles them; another maximizes
+  the column to full width (toggle).
+- Overview mode zooms out to show the whole strip. Pick a tab with arrows or mouse; Enter zooms
+  back in on it.
+
+## Tech stack
+
+- Electron (latest stable) + TypeScript. **No UI framework** — plain TS/HTML/CSS for the shell.
+- Each tab is its own `WebContentsView`, positioned with `setBounds`. **Never** `<webview>` or
+  iframes (many sites block framing).
+- npm scripts: `dev`, `build`, `test`, `start` (+ `typecheck`).
+- Build: esbuild bundles `main`, `preload`, `renderer`; `tsc --noEmit` typechecks.
+- Tests: `node:test`, run on `.ts` directly via Node's built-in type stripping (Node ≥ 23.6).
+  Consequence: **erasable TS syntax only** (no `enum`, no `namespace`, no parameter
+  properties) and relative imports use the `.ts` extension.
+
+## Architecture (important)
+
+```
+src/
+  core/layout/   PURE layout engine. ZERO Electron/DOM/Node imports. Reusable elsewhere.
+  main/          Electron main: window, WebContentsViews, input, animation, snapshots,
+                 persistence, config.
+  preload/       contextBridge API exposed to the shell renderer (typed IPC).
+  renderer/      Shell UI: thin top bar (URL/search + column minimap dots), focus border,
+                 overview UI.
+test/ or *.test.ts next to the layout module.
+```
+
+### `src/core/layout/` — the engine
+
+- **Pure functions over immutable state.** Every operation is `(state, …) => newState`.
+  No side effects, no timers, no I/O, no `Date.now()`, no randomness. IDs come from the caller.
+- State owns: columns (ordered), tabs per column, focused column + focused tab per column,
+  per-column width (preset index or maximized), viewport offset.
+- API: `addTab`, `closeTab`, `focusLeft/Right/Up/Down`, `moveColumnLeft/Right`,
+  `consumeIntoColumn`, `expelFromColumn`, `cycleWidth`, `toggleMaximize`, and
+  `computeLayout(state, viewportW, viewportH, gap) → { rects per tab, scrollOffset }`.
+- Rects are in **strip coordinates**; the caller subtracts the (animated) scroll offset.
+  The engine computes the *target* offset; animation toward it lives in `main/`.
+- **Minimal-scroll rule:** if the focused column is already fully visible, offset is unchanged;
+  otherwise move just enough to bring its left or right edge (plus gap) into view.
+- Leak test: if the engine needs to know about Electron, URLs, webContents or pixels on a
+  display, stop — that belongs in `main/`.
+- Unit-tested with `node:test`: edge focus, minimal scrolling, consume/expel, closing the last
+  tab in a column, width cycling.
+
+### `src/main/`
+
+- One `BaseWindow`/`BrowserWindow` whose own webContents is the shell renderer (top bar, gap
+  background, focus border). Tab `WebContentsView`s are layered on top of it.
+- **Input:** intercept in `before-input-event` on **every** webContents (each tab + the shell),
+  match on `input.code` (e.g. `"KeyH"`), never `input.key` (Option+letter types special
+  characters on macOS). Only `preventDefault` bound combos. **No `globalShortcut`.**
+- **Animation:** main process drives the scroll offset at display refresh rate; only call
+  `setBounds` on views whose rect actually changed.
+- **Visibility/perf:** only tabs inside or adjacent to the viewport are `setVisible(true)`;
+  far off-screen tabs are hidden with background throttling on.
+- **Snapshots:** `capturePage()` when a tab leaves the viewport and every ~10 s while visible;
+  stored as downscaled JPEG. The overview renders snapshots only, never live views.
+- **Persistence:** session (columns, tabs, URLs, widths, focus) in `userData`, debounced writes,
+  restored on launch. Config JSON in `userData` (later KDL, like niri).
+
+### `src/renderer/`
+
+- Thin top bar: URL/search field + minimap of columns as dots.
+- Focused tab gets a **2 px accent border**, drawn by the renderer in the gap *behind* the view.
+- Overview UI built from snapshots.
+- Dark theme by default; clean and minimal. Gaps (default 8 px) show the window background.
+
+## Keybindings (MVP)
+
+Mod is configurable: default **Option** on macOS, **Alt** elsewhere.
+
+| Keys | Action |
+|------|--------|
+| Mod+H / Mod+L | focus column left / right |
+| Mod+J / Mod+K | focus tab down / up within column |
+| Mod+Shift+H / Mod+Shift+L | move column left / right |
+| Mod+T | new tab (new column, focus URL field) |
+| Mod+W | close tab |
+| Mod+E | edit current tab's URL |
+| Mod+R | cycle column width (1/3 → 1/2 → 2/3) |
+| Mod+F | maximize / unmaximize column |
+| Mod+Comma | consume next column's tab into focused column |
+| Mod+Period | expel focused tab into its own column |
+| Mod+O | toggle overview |
+| Mod+[ / Mod+] | back / forward |
+| Mod+Shift+R | reload |
+
+URL field: input with no dot and no space → search engine (configurable, default DuckDuckGo).
+
+## Config (JSON in userData)
+
+Mod key, gap, default column width, width presets, search engine URL template, animation
+duration.
+
+## Out of scope (for now)
+
+Bookmarks, history UI, extensions, sync, downloads UI, multiple windows, settings UI.
+
+## How we work
+
+1. Build in small steps. After each step: exact run/test instructions, then **wait for the
+   user's confirmation** before continuing.
+2. One git commit per working step. Keep `npm test` and `npm run typecheck` green.
+3. Step order:
+   1. skeleton + layout engine + tests
+   2. one window with columns of views, Mod+H/L, animated scrolling
+   3. new/close tab, URL bar, search
+   4. stacking, consume/expel, widths, maximize
+   5. overview with snapshots
+   6. session persistence + config
+   7. polish, README with GIF placeholder and keybinding table
+
+## Conventions & gotchas
+
+- Strict TypeScript (`strict`, `noUncheckedIndexedAccess`).
+- Renderer is sandboxed: `contextIsolation: true`, `nodeIntegration: false`, typed IPC via
+  preload only. Tab views get no preload.
+- macOS needs an application menu with Edit roles (copy/paste/undo/select-all) or Cmd+C/V
+  won't work in web content. On Windows/Linux hide the menu bar so Alt doesn't toggle it.
+- Shell webContents also needs `before-input-event` handling, or bindings die while the URL
+  field is focused.
