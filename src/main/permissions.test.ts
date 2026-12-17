@@ -32,15 +32,15 @@ describe('describeDenial', () => {
   it('names the permission and the origin only', () => {
     assert.equal(
       describeDenial('geolocation', 'https://maps.example.com/place?q=secret'),
-      'niri-browser: denied "geolocation" permission for https://maps.example.com',
+      'lenta: denied "geolocation" permission for https://maps.example.com',
     );
-    assert.equal(describeDenial('media', ''), 'niri-browser: denied "media" permission for unknown origin');
+    assert.equal(describeDenial('media', ''), 'lenta: denied "media" permission for unknown origin');
   });
 
   it('logs only the scheme of a denied external link', () => {
     assert.equal(
       describeDenial('openExternal', 'https://app.example.com/meeting/123', 'zoommtg://zoom.us/join?pwd=secret'),
-      'niri-browser: denied "openExternal" permission for https://app.example.com (link scheme "zoommtg:")',
+      'lenta: denied "openExternal" permission for https://app.example.com (link scheme "zoommtg:")',
     );
   });
 });

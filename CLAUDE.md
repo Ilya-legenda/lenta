@@ -1,4 +1,8 @@
-# niri-browser — brief, architecture & conventions
+# lenta — brief, architecture & conventions
+
+The app was developed as "niri-browser" and renamed to **lenta** (Russian «лента», the strip);
+the GitHub repo is `Ilya-legenda/lenta`, licensed GPL-3.0-or-later like niri. The local
+folder may still be called `niri-browser`.
 
 An open-source desktop web browser inspired by **niri** (the scrollable-tiling Wayland
 compositor). There is no tab bar: tabs are columns on an infinite horizontal strip, navigated
@@ -118,7 +122,7 @@ URL field: input with no dot and no space → search engine (configurable, defau
 ## Config (JSON in userData)
 
 `config.json` (created with defaults on first launch; macOS dev path:
-`~/Library/Application Support/niri-browser/`):
+`~/Library/Application Support/lenta/`):
 
 ```json
 { "mod": "alt", "gap": 8, "widthPresets": ["1/3", "1/2", "2/3"], "defaultWidth": "1/2",
@@ -127,8 +131,12 @@ URL field: input with no dot and no space → search engine (configurable, defau
 
 `mod` ∈ alt|ctrl|meta; fractions accept `"a/b"` or numbers in (0, 1]. Invalid settings fall back
 to their default individually with a console warning; a broken file is never overwritten.
-Read at startup only (restart to apply). `NIRI_BROWSER_USER_DATA` overrides the userData dir
+Read at startup only (restart to apply). `LENTA_USER_DATA` overrides the userData dir
 (tests/smoke scripts use a throwaway profile).
+
+**Rename carry-over** (`main/legacy.ts`): on startup (unless `LENTA_USER_DATA` is set),
+`config.json` and `session.json` are copied from the old `niri-browser` userData folder if the
+new one doesn't have them. Chromium profile data (cookies, storage) is not carried over.
 
 ## Session
 
@@ -177,7 +185,7 @@ Bookmarks, history UI, extensions, sync, downloads UI, multiple windows, setting
   `crashedUrl`; Mod+Shift+R loads it (not a reload of the crash page). Any real navigation
   (`did-navigate` to something else) clears it. Listeners use `#currentTab(id, contents)` so
   events from replaced (discarded) contents are ignored.
-- **User agent:** `app.userAgentFallback` has the `Electron/x` and `niri-browser/x` tokens
+- **User agent:** `app.userAgentFallback` has the `Electron/x` and `lenta/x` tokens
   stripped (`main/user-agent.ts`) so sites see plain Chrome. Client Hints brands still say
   "Chromium" (not "Google Chrome").
 - **Permissions are deny-by-default** (`main/permissions.ts`, wired on `session.defaultSession`):

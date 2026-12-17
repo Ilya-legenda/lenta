@@ -1,11 +1,12 @@
-# niri-browser
+# lenta
 
-A keyboard-driven desktop web browser inspired by [niri](https://github.com/YaLTeR/niri), the
-scrollable-tiling Wayland compositor. There is no tab bar: every tab is a column on an infinite
-horizontal strip, and you move along it with the keyboard.
+*lenta* (Russian «лента»: strip, ribbon) is a keyboard-driven desktop web browser inspired by
+[niri](https://github.com/YaLTeR/niri), the scrollable-tiling Wayland compositor. There is no
+tab bar: every tab is a column on an infinite horizontal strip, and you move along it with the
+keyboard.
 
 <!-- TODO: record a demo and save it as docs/demo.gif -->
-![niri-browser demo](docs/demo.gif)
+![lenta demo](docs/demo.gif)
 
 ## How it works
 
@@ -67,9 +68,9 @@ in on the selected tab. `Escape` returns to the tab you started from.
 
 | OS | Location |
 |----|----------|
-| macOS | `~/Library/Application Support/niri-browser/` |
-| Linux | `~/.config/niri-browser/` |
-| Windows | `%APPDATA%\niri-browser\` |
+| macOS | `~/Library/Application Support/lenta/` |
+| Linux | `~/.config/lenta/` |
+| Windows | `%APPDATA%\lenta\` |
 
 ```json
 {

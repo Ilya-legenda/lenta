@@ -7,12 +7,12 @@ const CHROME = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.
 describe('chromeUserAgent', () => {
   it('strips the app and Electron tokens, leaving a plain Chrome UA', () => {
     const electron =
-      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) niri-browser/0.0.1 Chrome/142.0.7444.59 Electron/45.8.1 Safari/537.36';
-    assert.equal(chromeUserAgent(electron, 'niri-browser'), CHROME);
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) lenta/0.0.1 Chrome/142.0.7444.59 Electron/45.8.1 Safari/537.36';
+    assert.equal(chromeUserAgent(electron, 'lenta'), CHROME);
   });
 
   it('leaves a UA without those tokens unchanged', () => {
-    assert.equal(chromeUserAgent(CHROME, 'niri-browser'), CHROME);
+    assert.equal(chromeUserAgent(CHROME, 'lenta'), CHROME);
   });
 
   it('treats the app name literally', () => {

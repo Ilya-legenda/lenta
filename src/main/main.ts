@@ -2,6 +2,7 @@ import { app, BrowserWindow, Menu, session } from 'electron';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { loadConfig, type Config } from './config.ts';
+import { carryOverLegacyFiles, LEGACY_APP_NAME } from './legacy.ts';
 import { describeDenial, isPermissionAllowed } from './permissions.ts';
 import { loadSession, SessionWriter } from './session.ts';
 import { chromeUserAgent } from './user-agent.ts';
@@ -10,14 +11,14 @@ import { Strip } from './strip.ts';
 const BACKGROUND = '#121212';
 
 // Lets tests and experiments run against a throwaway profile instead of the real session.
-const userDataOverride = process.env['NIRI_BROWSER_USER_DATA'];
+const userDataOverride = process.env['LENTA_USER_DATA'];
 if (userDataOverride) app.setPath('userData', userDataOverride);
 
 // Chromium logs routine network noise (e.g. TLS handshakes aborted by sites or proxies) as
 // ERROR on stderr. Keep only fatal ones; our own warnings go through console and still show.
 app.commandLine.appendSwitch('log-level', '3');
 
-// Look like regular Chrome to sites: drop the "Electron/x" and "niri-browser/x" UA tokens.
+// Look like regular Chrome to sites: drop the "Electron/x" and "lenta/x" UA tokens.
 app.userAgentFallback = chromeUserAgent(app.userAgentFallback, app.getName());
 
 function installMenu(): void {
@@ -52,7 +53,7 @@ function createWindow(config: Config, dataDir: string): BrowserWindow {
     minWidth: 480,
     minHeight: 320,
     backgroundColor: BACKGROUND,
-    title: 'niri-browser',
+    title: 'lenta',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -81,8 +82,12 @@ function createWindow(config: Config, dataDir: string): BrowserWindow {
 app.whenReady().then(() => {
   const dataDir = app.getPath('userData');
   mkdirSync(dataDir, { recursive: true });
+  if (!userDataOverride) {
+    const copied = carryOverLegacyFiles(path.join(app.getPath('appData'), LEGACY_APP_NAME), dataDir);
+    if (copied.length > 0) console.warn(`lenta: carried over ${copied.join(', ')} from the old "${LEGACY_APP_NAME}" folder`);
+  }
   const { config, warnings } = loadConfig(dataDir);
-  for (const warning of warnings) console.warn(`niri-browser config: ${warning}`);
+  for (const warning of warnings) console.warn(`lenta config: ${warning}`);
 
   installPermissionPolicy();
   installMenu();

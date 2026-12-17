@@ -591,7 +591,7 @@ export class Strip {
       })),
     };
     const title = tab ? this.#tabTitle(tab) : '';
-    this.#win.setTitle(title ? `${title} — niri-browser` : 'niri-browser');
+    this.#win.setTitle(title ? `${title} — lenta` : 'lenta');
 
     const key = JSON.stringify(state);
     if (!force && key === this.#lastShellState) return;

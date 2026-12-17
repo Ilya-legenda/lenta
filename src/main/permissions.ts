@@ -31,7 +31,7 @@ export function describeDenial(permission: string, requestingUrl: string, extern
     // keep the raw string
   }
   const target = permission === 'openExternal' ? ` (link scheme "${schemeOf(externalURL) ?? 'unknown'}")` : '';
-  return `niri-browser: denied "${permission}" permission for ${origin || 'unknown origin'}${target}`;
+  return `lenta: denied "${permission}" permission for ${origin || 'unknown origin'}${target}`;
 }
 
 function schemeOf(url: string | undefined): string | undefined {

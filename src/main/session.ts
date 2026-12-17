@@ -87,7 +87,7 @@ export class SessionWriter {
       writeFileSync(tmp, JSON.stringify(read(), null, 2));
       renameSync(tmp, this.#file);
     } catch (error) {
-      console.error(`niri-browser: could not save session: ${String(error)}`);
+      console.error(`lenta: could not save session: ${String(error)}`);
     }
   }
 }
