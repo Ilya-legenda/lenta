@@ -228,6 +228,14 @@ inside electron-builder's tooling; production deps are clean.
 - **User agent:** `app.userAgentFallback` has the `Electron/x` and `lenta/x` tokens
   stripped (`main/user-agent.ts`) so sites see plain Chrome. Client Hints brands still say
   "Chromium" (not "Google Chrome").
+- **Google sign-in compatibility:** `accounts.google.com` refuses embedded (Electron) browsers
+  even with a clean Chrome UA ("This browser or app may not be secure"). On that host only
+  (`shared/sites.ts` `isGoogleSignIn`): requests go out with a current Firefox UA and no
+  `Sec-CH-UA*` headers (`onBeforeSendHeaders` in `main.ts` — the session's only such listener),
+  the tab's own UA switches to Firefox on main-frame navigation/redirect there and back to
+  `app.userAgentFallback` elsewhere (`strip.ts`), and the tab preload hides
+  `navigator.userAgentData`/`vendor` instead of patching permissions. Bump `FIREFOX_VERSION`
+  (`main/user-agent.ts`) now and then; Google may change its checks at any time.
 - **Permissions** (`main/permissions.ts` policy, `main/site-permissions.ts` store, wired in
   `main.ts` on `session.defaultSession`): `classifyRequest` → always allowed
   (`clipboard-sanitized-write`, `fullscreen`, `mailto:`/`tel:` links), always denied (devices,

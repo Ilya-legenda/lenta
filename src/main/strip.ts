@@ -1,4 +1,4 @@
-import { screen, WebContentsView, type BrowserWindow, type Rectangle, type WebContents } from 'electron';
+import { app, screen, WebContentsView, type BrowserWindow, type Rectangle, type WebContents } from 'electron';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as layout from '../core/layout/index.ts';
@@ -13,11 +13,15 @@ import type { SitePermissions } from './site-permissions.ts';
 import { matchAction, type Action } from './keybindings.ts';
 import type { Session, SessionColumn } from './session.ts';
 import { SnapshotStore } from './snapshots.ts';
+import { isGoogleSignIn } from '../shared/sites.ts';
 import { resolveInput } from './url-input.ts';
+import { firefoxUserAgent } from './user-agent.ts';
 import { nextZoom } from './zoom.ts';
 
 const NEW_TAB_URL = pathToFileURL(path.join(__dirname, 'renderer', 'newtab.html')).href;
 const CRASHED_URL = pathToFileURL(path.join(__dirname, 'renderer', 'crashed.html')).href;
+
+const FIREFOX_USER_AGENT = firefoxUserAgent(process.platform);
 
 /** Visible tabs are re-captured this often, so the overview never shows very stale pages. */
 const SNAPSHOT_INTERVAL_MS = 10_000;
@@ -284,6 +288,15 @@ export class Strip {
       if (this.#tabs.get(id)?.visible && !this.#overview) void this.#capture(id);
     });
     contents.on('page-title-updated', pageChanged);
+    // Google sign-in refuses embedded browsers: the tab presents itself as Firefox only while its
+    // page is on accounts.google.com (request headers are handled in main.ts).
+    const matchSiteUserAgent = (url: string, isMainFrame: boolean): void => {
+      if (!isMainFrame) return;
+      const userAgent = isGoogleSignIn(url) ? FIREFOX_USER_AGENT : app.userAgentFallback;
+      if (contents.getUserAgent() !== userAgent) contents.setUserAgent(userAgent);
+    };
+    contents.on('did-start-navigation', (details) => matchSiteUserAgent(details.url, details.isMainFrame));
+    contents.on('did-redirect-navigation', (details) => matchSiteUserAgent(details.url, details.isMainFrame));
     // Cmd/Ctrl + mouse wheel or trackpad: Electron only reports it; apply the same steps as the keys.
     contents.on('zoom-changed', (_event, direction) => {
       if (this.#currentTab(id, contents)) this.#zoom(contents, direction);
