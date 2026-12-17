@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/constants.ts';
-import type { ScreenRect, ShellApi, ShellState } from '../shared/shell-api.ts';
+import type { OverviewPayload, ScreenRect, ShellApi, ShellState } from '../shared/shell-api.ts';
 
 const api: ShellApi = {
   platform: process.platform,
@@ -12,6 +12,15 @@ const api: ShellApi = {
   },
   onFocusUrl(listener) {
     ipcRenderer.on(IPC.focusUrl, () => listener());
+  },
+  onOverviewOpen(listener) {
+    ipcRenderer.on(IPC.overviewOpen, (_event, payload: OverviewPayload) => listener(payload));
+  },
+  onOverviewClose(listener) {
+    ipcRenderer.on(IPC.overviewClose, () => listener());
+  },
+  overviewPick(tabId) {
+    ipcRenderer.send(IPC.overviewPick, tabId);
   },
   navigate(text) {
     ipcRenderer.send(IPC.navigate, text);

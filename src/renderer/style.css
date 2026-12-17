@@ -113,3 +113,77 @@ body {
 #focus-ring[hidden] {
   display: none;
 }
+
+/* Overview: zoomed-out strip of snapshots, below the top bar. */
+#overview {
+  position: fixed;
+  inset: var(--topbar-height) 0 0 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+#overview[hidden] {
+  display: none;
+}
+
+.ov-strip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.ov-tile {
+  position: absolute;
+  overflow: hidden;
+  border-radius: calc(4px / var(--ov-scale, 1));
+  background: var(--bar-bg);
+  cursor: pointer;
+}
+
+.ov-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+}
+
+.ov-tile.selected {
+  outline: calc(3px / var(--ov-scale, 1)) solid var(--accent);
+  outline-offset: calc(3px / var(--ov-scale, 1));
+}
+
+.ov-placeholder {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--muted);
+  font-size: calc(13px / var(--ov-scale, 1));
+}
+
+.ov-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  padding: 12px 16px 16px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.ov-title {
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ov-url {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

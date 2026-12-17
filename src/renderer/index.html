@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:" />
     <title>niri-browser</title>
     <link rel="stylesheet" href="renderer.css" />
   </head>
@@ -12,6 +12,10 @@
       <div id="minimap" aria-hidden="true"></div>
     </header>
     <div id="focus-ring" hidden></div>
+    <div id="overview" hidden>
+      <div class="ov-strip"></div>
+      <div class="ov-label"><span class="ov-title"></span><span class="ov-url"></span></div>
+    </div>
     <script src="renderer.js"></script>
   </body>
 </html>

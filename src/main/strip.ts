@@ -4,13 +4,19 @@ import { pathToFileURL } from 'node:url';
 import * as layout from '../core/layout/index.ts';
 import type { Layout, LayoutState, TabId } from '../core/layout/index.ts';
 import { IPC, TOPBAR_HEIGHT } from '../shared/constants.ts';
-import type { ScreenRect, ShellState } from '../shared/shell-api.ts';
+import type { OverviewPayload, OverviewTab, ScreenRect, ShellState } from '../shared/shell-api.ts';
 import { Animator } from './animator.ts';
 import type { Config } from './config.ts';
 import { matchAction, type Action } from './keybindings.ts';
+import { SnapshotStore } from './snapshots.ts';
 import { resolveInput } from './url-input.ts';
 
 const NEW_TAB_URL = pathToFileURL(path.join(__dirname, 'renderer', 'newtab.html')).href;
+
+/** Visible tabs are re-captured this often, so the overview never shows very stale pages. */
+const SNAPSHOT_INTERVAL_MS = 10_000;
+/** Opening the overview waits at most this long for fresh captures of on-screen tabs. */
+const OVERVIEW_CAPTURE_BUDGET_MS = 400;
 
 /** Actions that are a single pure layout-engine operation. */
 const LAYOUT_ACTIONS: Partial<Record<Action, (state: LayoutState) => LayoutState>> = {
@@ -36,8 +42,8 @@ interface Tab {
 
 /**
  * Owns the layout state and the tab views of one window: applies engine operations, animates
- * the view offset, positions/shows/hides views and keeps the shell (focus ring, URL bar,
- * minimap) in sync.
+ * the view offset, positions/shows/hides views, snapshots tabs for the overview and keeps the
+ * shell (focus ring, URL bar, minimap, overview) in sync.
  */
 export class Strip {
   readonly #win: BrowserWindow;
@@ -49,6 +55,12 @@ export class Strip {
   #nextId = 1;
   #lastRing: ScreenRect | null = null;
   #lastShellState = '';
+  readonly #snapshots = new SnapshotStore();
+  /** Tabs whose column intersects the viewport (not counting pre-warmed neighbours). */
+  #inViewport = new Set<TabId>();
+  readonly #snapshotTimer: ReturnType<typeof setInterval>;
+  /** While true, every view is hidden and the shell draws the overview from snapshots. */
+  #overview = false;
 
   constructor(win: BrowserWindow, config: Config) {
     this.#win = win;
@@ -68,6 +80,8 @@ export class Strip {
     });
     shell.ipc.on(IPC.navigate, (_event, text: string) => this.#navigate(text));
     shell.ipc.on(IPC.cancelEdit, () => this.#focusWebContents());
+    shell.ipc.on(IPC.overviewPick, (_event, id: TabId) => this.#closeOverview(id));
+    this.#snapshotTimer = setInterval(() => this.#captureVisible(), SNAPSHOT_INTERVAL_MS);
     win.on('resize', () => this.#relayout(false));
     win.on('closed', () => this.#dispose());
   }
@@ -100,7 +114,11 @@ export class Strip {
     contents.on('did-navigate', pushShellState);
     contents.on('did-navigate-in-page', pushShellState);
     contents.on('did-start-loading', pushShellState);
-    contents.on('did-stop-loading', pushShellState);
+    contents.on('did-stop-loading', () => {
+      pushShellState();
+      // First good snapshot for tabs that loaded while merely pre-warmed (or before scrolling away).
+      if (this.#tabs.get(id)?.visible && !this.#overview) void this.#capture(id);
+    });
     contents.on('page-title-updated', pushShellState);
     // Covers contents closed by the page itself (window.close()) or crashing for good.
     contents.on('destroyed', () => this.#removeTab(id));
@@ -126,6 +144,13 @@ export class Strip {
 
   /** Runs `action`; returns false for actions not implemented yet so the key passes through. */
   dispatch(action: Action): boolean {
+    if (action === 'toggle-overview') {
+      if (this.#overview) this.#win.webContents.send(IPC.overviewClose);
+      else void this.#openOverview();
+      return true;
+    }
+    // The overview owns selection while open; swallow everything else so state can't diverge.
+    if (this.#overview) return true;
     const op = LAYOUT_ACTIONS[action];
     if (op) {
       this.#apply(op);
@@ -179,6 +204,8 @@ export class Strip {
     const tab = this.#tabs.get(id);
     if (!tab) return;
     this.#tabs.delete(id);
+    this.#snapshots.delete(id);
+    this.#inViewport.delete(id);
     if (!this.#win.isDestroyed()) this.#win.contentView.removeChildView(tab.view);
     if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
 
@@ -202,6 +229,60 @@ export class Strip {
     }
     load(contents, url);
     this.#focusWebContents();
+  }
+
+  async #openOverview(): Promise<void> {
+    if (this.#overview || this.#state.columns.length === 0) return;
+    this.#overview = true;
+    // Fresh shots of every still-visible tab (on screen + pre-warmed neighbours), within budget.
+    const visible = [...this.#tabs.values()].filter((tab) => tab.visible).map((tab) => this.#capture(tab.id));
+    await Promise.race([Promise.all(visible), delay(OVERVIEW_CAPTURE_BUDGET_MS)]);
+    if (!this.#overview || this.#win.isDestroyed()) return;
+
+    this.#applyFrame(this.#animator.value); // hides every view and the ring
+    this.#win.webContents.focus();
+    const { width, height } = this.#viewport();
+    const tabs: Record<TabId, OverviewTab> = {};
+    for (const [id, tab] of this.#tabs) {
+      const contents = tab.view.webContents;
+      const url = contents.isDestroyed() ? '' : contents.getURL();
+      tabs[id] = {
+        title: contents.isDestroyed() ? '' : contents.getTitle(),
+        url: url === NEW_TAB_URL ? '' : url,
+        snapshot: this.#snapshots.get(id),
+      };
+    }
+    const payload: OverviewPayload = {
+      state: this.#state,
+      viewportW: width,
+      viewportH: height,
+      gap: this.#config.gap,
+      viewOffset: this.#animator.value,
+      animationMs: this.#config.animationMs,
+      tabs,
+    };
+    this.#win.webContents.send(IPC.overviewOpen, payload);
+  }
+
+  /** The shell already animated the zoom-in onto `id`: jump there and bring live views back. */
+  #closeOverview(id: TabId): void {
+    if (!this.#overview) return;
+    this.#overview = false;
+    this.#state = layout.focusTab(this.#state, id);
+    this.#relayout(false);
+    this.#focusWebContents();
+  }
+
+  #captureVisible(): Promise<unknown> {
+    if (this.#overview || this.#win.isDestroyed() || this.#win.isMinimized() || !this.#win.isVisible()) {
+      return Promise.resolve();
+    }
+    return Promise.all([...this.#inViewport].map((id) => this.#capture(id)));
+  }
+
+  #capture(id: TabId): Promise<void> {
+    const tab = this.#tabs.get(id);
+    return tab ? this.#snapshots.capture(id, tab.view.webContents) : Promise.resolve();
   }
 
   #focusUrlField(): void {
@@ -228,21 +309,29 @@ export class Strip {
 
   #applyFrame(offset: number): void {
     const { width: viewportW } = this.#viewport();
-    const visibleColumns = this.#visibleColumns(offset, viewportW);
+    const { inViewport, visible: visibleColumns } = this.#columnsOnScreen(offset, viewportW);
     let ring: ScreenRect | null = null;
     let visibilityChanged = false;
+
+    // Snapshot tabs leaving the viewport *before* any of them is hidden: they're still visible
+    // as pre-warmed neighbours here (or at worst hidden later in this same tick).
+    if (!this.#overview) {
+      const now = new Set(this.#layout.tabs.filter((r) => inViewport.has(r.column)).map((r) => r.tabId));
+      for (const id of this.#inViewport) if (!now.has(id)) void this.#capture(id);
+      this.#inViewport = now;
+    }
 
     for (const rect of this.#layout.tabs) {
       const tab = this.#tabs.get(rect.tabId);
       if (!tab) continue;
-      const visible = visibleColumns.has(rect.column);
+      const visible = !this.#overview && visibleColumns.has(rect.column);
       if (visible !== tab.visible) {
         tab.visible = visible;
         tab.view.setVisible(visible);
         visibilityChanged = true;
       }
       const bounds = { x: Math.round(rect.x - offset), y: rect.y + TOPBAR_HEIGHT, width: rect.width, height: rect.height };
-      if (rect.focused) ring = bounds;
+      if (rect.focused && !this.#overview) ring = bounds;
       if (visible && !sameRect(bounds, tab.bounds)) {
         tab.view.setBounds(bounds);
         tab.bounds = bounds;
@@ -267,15 +356,17 @@ export class Strip {
     }, 0);
   }
 
-  /** Columns intersecting the viewport, plus one neighbour on each side (pre-warmed). */
-  #visibleColumns(offset: number, viewportW: number): Set<number> {
+  /** Columns intersecting the viewport, and those plus one neighbour each side (pre-warmed). */
+  #columnsOnScreen(offset: number, viewportW: number): { inViewport: Set<number>; visible: Set<number> } {
+    const inViewport = new Set<number>();
     const visible = new Set<number>();
     this.#layout.columns.forEach((column, index) => {
       if (column.x + column.width > offset && column.x < offset + viewportW) {
+        inViewport.add(index);
         visible.add(index - 1).add(index).add(index + 1);
       }
     });
-    return visible;
+    return { inViewport, visible };
   }
 
   #sendRing(ring: ScreenRect | null, force = false): void {
@@ -319,6 +410,7 @@ export class Strip {
 
   #dispose(): void {
     this.#animator.dispose();
+    clearInterval(this.#snapshotTimer);
     // WebContentsView contents are not destroyed with the window. Clear first so the
     // resulting 'destroyed' events are no-ops.
     const tabs = [...this.#tabs.values()];
@@ -327,6 +419,10 @@ export class Strip {
       if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
     }
   }
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /** loadURL rejects on aborted/failed navigations; Chromium already shows its error page. */

@@ -1,6 +1,7 @@
 import './style.css';
 import { FOCUS_RING_WIDTH, TOPBAR_HEIGHT } from '../shared/constants.ts';
 import type { ShellApi, ShellState } from '../shared/shell-api.ts';
+import { Overview } from './overview.ts';
 
 declare global {
   interface Window {
@@ -93,3 +94,18 @@ function renderMinimap(state: ShellState): void {
     }),
   );
 }
+
+// ---------------------------------------------------------------------------------------------
+// Overview
+
+const overview = new Overview(document.getElementById('overview')!, (id) => window.shell.overviewPick(id));
+
+window.shell.onOverviewOpen((payload) => {
+  urlField.blur();
+  overview.open(payload);
+});
+window.shell.onOverviewClose(() => overview.close());
+
+document.addEventListener('keydown', (event) => {
+  if (overview.isOpen && overview.handleKey(event)) event.preventDefault();
+});

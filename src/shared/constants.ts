@@ -10,7 +10,10 @@ export const IPC = {
   focusRing: 'shell:focus-ring',
   state: 'shell:state',
   focusUrl: 'shell:focus-url',
+  overviewOpen: 'shell:overview-open',
+  overviewClose: 'shell:overview-close',
   // renderer → main
   navigate: 'shell:navigate',
   cancelEdit: 'shell:cancel-edit',
+  overviewPick: 'shell:overview-pick',
 } as const;

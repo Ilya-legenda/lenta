@@ -162,5 +162,17 @@ Bookmarks, history UI, extensions, sync, downloads UI, multiple windows, setting
   space or no dot → search (`config.searchUrl`, `%s`); otherwise https://. While editing, state
   pushes don't overwrite the field; "editing" = `document.hasFocus() && activeElement === field`
   (activeElement alone stays on the field after focus moves into a tab view).
+- **Snapshots** (`main/snapshots.ts`, 640px-wide JPEG data URLs): taken when a tab leaves the
+  viewport (it's still visible as a pre-warmed neighbour, so not blank), every 10 s for
+  in-viewport tabs, after a visible tab finishes loading, and of all visible tabs when the
+  overview opens (≤400 ms budget). Hidden views can't be captured: a tab that was never on
+  screen shows a hostname placeholder.
+- **Overview:** main hides every view (`#overview` flag in `applyFrame`), focuses the shell and
+  sends `OverviewPayload` (LayoutState + snapshots). The renderer runs selection on a copy of the
+  state **with the same `core/layout` engine** (arrows/hjkl = focusLeft/…), zooms via CSS
+  transform, and on exit animates to the target's `computeLayout` offset, then sends
+  `overviewPick`; main does `focusTab` + an un-animated relayout. Enter / click / Mod+O commit
+  the selection; Escape returns to the tab focused at open. Other Mod actions are swallowed
+  while the overview is open so the two states can't diverge.
 - Pure, unit-tested pieces of `main/` (`keybindings.ts`, `animator.ts`, `url-input.ts`) take no Electron imports;
   the animator gets an injected clock/scheduler.
