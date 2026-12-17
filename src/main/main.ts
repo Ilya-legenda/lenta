@@ -74,7 +74,10 @@ function installPermissionPolicy(sites: SitePermissions, ask: AskPermission): vo
   ses.setDevicePermissionHandler(() => false);
 }
 
-function createWindow(config: Config, dataDir: string, downloads: Downloads): BrowserWindow {
+/** The window's strip, once created: permission questions are routed to it. */
+let strip: Strip | undefined;
+
+function createWindow(config: Config, dataDir: string, downloads: Downloads, sites: SitePermissions): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -94,16 +97,17 @@ function createWindow(config: Config, dataDir: string, downloads: Downloads): Br
 
   win.webContents.ipc.on(IPC.downloadReveal, (_event, id: number) => downloads.reveal(id));
 
-  const strip = new Strip(win, config);
+  const windowStrip = new Strip(win, config, sites);
+  strip = windowStrip;
   const session = loadSession(dataDir);
-  if (session) strip.restore(session);
-  else strip.openTab();
+  if (session) windowStrip.restore(session);
+  else windowStrip.openTab();
 
   const writer = new SessionWriter(dataDir);
-  strip.onSessionChange = () => writer.schedule(() => strip.toSession());
+  windowStrip.onSessionChange = () => writer.schedule(() => windowStrip.toSession());
   // 'close' fires while the tabs still exist: save the final state synchronously.
   win.on('close', () => {
-    writer.schedule(() => strip.toSession());
+    writer.schedule(() => windowStrip.toSession());
     writer.flush();
   });
   return win;
@@ -120,18 +124,17 @@ app.whenReady().then(() => {
   for (const warning of warnings) console.warn(`lenta config: ${warning}`);
 
   const sitePermissions = new SitePermissions(dataDir);
-  // Prompting arrives with the top-bar permission bar; until then unknown requests are denied.
-  installPermissionPolicy(sitePermissions, async () => false);
+  installPermissionPolicy(sitePermissions, (contents, origin, keys) => strip?.askPermission(contents, origin, keys) ?? Promise.resolve(false));
   installMenu();
   const downloads = new Downloads(
     session.defaultSession,
     () => app.getPath('downloads'),
     (info) => BrowserWindow.getAllWindows()[0]?.webContents.send(IPC.download, info),
   );
-  createWindow(config, dataDir, downloads);
+  createWindow(config, dataDir, downloads, sitePermissions);
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow(config, dataDir, downloads);
+    if (BrowserWindow.getAllWindows().length === 0) createWindow(config, dataDir, downloads, sitePermissions);
   });
 });
 

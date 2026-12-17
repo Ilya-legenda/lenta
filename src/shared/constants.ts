@@ -1,6 +1,9 @@
 /** Height of the shell's top bar; tab views are laid out below it. Mirrored as a CSS variable. */
 export const TOPBAR_HEIGHT = 40;
 
+/** Height of the permission bar shown under the top bar while a site is asking. */
+export const PROMPT_BAR_HEIGHT = 40;
+
 /** Width of the focus ring drawn in the gap around the focused tab. */
 export const FOCUS_RING_WIDTH = 2;
 
@@ -16,6 +19,7 @@ export const IPC = {
   findClose: 'shell:find-close',
   findResult: 'shell:find-result',
   download: 'shell:download',
+  permissionPrompt: 'shell:permission-prompt',
   // renderer → main
   navigate: 'shell:navigate',
   cancelEdit: 'shell:cancel-edit',
@@ -23,4 +27,5 @@ export const IPC = {
   find: 'shell:find',
   findStop: 'shell:find-stop',
   downloadReveal: 'shell:download-reveal',
+  permissionDecision: 'shell:permission-decision',
 } as const;

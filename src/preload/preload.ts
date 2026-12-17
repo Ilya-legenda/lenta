@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/constants.ts';
-import type { DownloadInfo, FindResult, OverviewPayload, ScreenRect, ShellApi, ShellState } from '../shared/shell-api.ts';
+import type { DownloadInfo, FindResult, OverviewPayload, PermissionPrompt, ScreenRect, ShellApi, ShellState } from '../shared/shell-api.ts';
 
 const api: ShellApi = {
   platform: process.platform,
@@ -42,6 +42,12 @@ const api: ShellApi = {
   },
   revealDownload(id) {
     ipcRenderer.send(IPC.downloadReveal, id);
+  },
+  onPermissionPrompt(listener) {
+    ipcRenderer.on(IPC.permissionPrompt, (_event, prompt: PermissionPrompt | null) => listener(prompt));
+  },
+  decidePermission(id, choice) {
+    ipcRenderer.send(IPC.permissionDecision, id, choice);
   },
   navigate(text) {
     ipcRenderer.send(IPC.navigate, text);

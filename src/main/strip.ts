@@ -3,11 +3,13 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as layout from '../core/layout/index.ts';
 import type { ColumnSpec, Layout, LayoutState, TabId } from '../core/layout/index.ts';
-import { IPC, TOPBAR_HEIGHT } from '../shared/constants.ts';
-import type { OverviewPayload, OverviewTab, ScreenRect, ShellState } from '../shared/shell-api.ts';
+import { IPC, PROMPT_BAR_HEIGHT, TOPBAR_HEIGHT } from '../shared/constants.ts';
+import type { OverviewPayload, OverviewTab, PermissionChoice, PermissionPrompt, ScreenRect, ShellState } from '../shared/shell-api.ts';
 import { Animator } from './animator.ts';
 import { nearestIndex, type Config } from './config.ts';
 import { discardCheckIntervalMs, shouldDiscard } from './discard.ts';
+import { describeKeys, type SiteKey } from './permissions.ts';
+import type { SitePermissions } from './site-permissions.ts';
 import { matchAction, type Action } from './keybindings.ts';
 import type { Session, SessionColumn } from './session.ts';
 import { SnapshotStore } from './snapshots.ts';
@@ -62,6 +64,15 @@ interface Tab {
   crashedUrl: string | undefined;
   /** When the user last typed into the page; such tabs aren't discarded for a while. */
   lastTypedAt: number | undefined;
+  /** Permission requests waiting for an answer, oldest first; shown while the tab is focused. */
+  prompts: PendingPrompt[];
+}
+
+interface PendingPrompt {
+  readonly id: number;
+  readonly origin: string;
+  readonly keys: readonly SiteKey[];
+  readonly resolve: (granted: boolean) => void;
 }
 
 /**
@@ -91,9 +102,15 @@ export class Strip {
   /** Called after anything that belongs in the saved session changed (debounced by the caller). */
   onSessionChange: (() => void) | undefined;
 
-  constructor(win: BrowserWindow, config: Config) {
+  readonly #sites: SitePermissions;
+  #nextPromptId = 1;
+  /** The prompt currently in the permission bar (also decides the extra top inset). */
+  #shownPromptId: number | undefined;
+
+  constructor(win: BrowserWindow, config: Config, sites: SitePermissions) {
     this.#win = win;
     this.#config = config;
+    this.#sites = sites;
     this.#state = layout.createLayout(this.#layoutOptions());
     this.#layout = layout.computeLayout(this.#state, 0, 0, 0);
     this.#animator = new Animator({
@@ -112,6 +129,7 @@ export class Strip {
     shell.ipc.on(IPC.navigate, (_event, text: string) => this.#navigate(text));
     shell.ipc.on(IPC.cancelEdit, () => this.#focusWebContents());
     shell.ipc.on(IPC.overviewPick, (_event, id: TabId) => this.#closeOverview(id));
+    shell.ipc.on(IPC.permissionDecision, (_event, id: number, choice: PermissionChoice) => this.#decide(id, choice));
     shell.ipc.on(IPC.find, (_event, text: string, forward: boolean, newSearch: boolean) => this.#find(text, forward, newSearch));
     shell.ipc.on(IPC.findStop, () => {
       this.#stopFind();
@@ -243,6 +261,8 @@ export class Strip {
       // Any real navigation (reload of the crashed URL, URL bar, back) leaves the crash state.
       const tab = this.#currentTab(id, contents);
       if (tab && url !== CRASHED_URL) tab.crashedUrl = undefined;
+      // ...and a new page can't inherit the previous page's pending permission questions.
+      if (tab) this.#cancelPrompts(tab);
       pageChanged();
     });
     contents.on('did-navigate-in-page', pageChanged);
@@ -287,6 +307,7 @@ export class Strip {
       hiddenSince: undefined,
       crashedUrl: undefined,
       lastTypedAt: undefined,
+      prompts: [],
     };
     this.#tabs.set(id, tab);
     return tab;
@@ -411,6 +432,7 @@ export class Strip {
   #removeTab(id: TabId): void {
     const tab = this.#tabs.get(id);
     if (!tab) return;
+    this.#cancelPrompts(tab);
     this.#tabs.delete(id);
     this.#snapshots.delete(id);
     this.#inViewport.delete(id);
@@ -447,6 +469,7 @@ export class Strip {
     await Promise.race([Promise.all(visible), delay(OVERVIEW_CAPTURE_BUDGET_MS)]);
     if (!this.#overview || this.#win.isDestroyed()) return;
 
+    this.#syncPrompt(); // no permission bar over the overview
     this.#applyFrame(this.#animator.value); // hides every view and the ring
     this.#win.webContents.focus();
     const { width, height } = this.#viewport();
@@ -501,6 +524,7 @@ export class Strip {
    * Back/forward history and page state are lost, as in other browsers' discarding.
    */
   #discard(tab: Tab): void {
+    this.#cancelPrompts(tab);
     const lazy = { url: this.#tabUrl(tab), title: this.#tabTitle(tab) };
     this.#createTab(tab.id, { lazy }); // replaces the map entry before the old contents die
     this.#win.contentView.removeChildView(tab.view);
@@ -565,6 +589,66 @@ export class Strip {
     if (contents && !contents.isDestroyed()) contents.stopFindInPage('keepSelection');
   }
 
+  /**
+   * Queues a permission question for the tab showing `contents`; it's shown in the permission
+   * bar whenever that tab is focused. Resolves when answered, or false if the tab navigates
+   * away, closes, is discarded or crashes first.
+   */
+  askPermission(contents: WebContents, origin: string, keys: readonly SiteKey[]): Promise<boolean> {
+    const tab = [...this.#tabs.values()].find((t) => t.view.webContents === contents);
+    if (!tab) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      tab.prompts.push({ id: this.#nextPromptId++, origin, keys, resolve });
+      this.#pushShellState(); // minimap marker + permission bar if this tab is focused
+    });
+  }
+
+  #decide(id: number, choice: PermissionChoice): void {
+    for (const tab of this.#tabs.values()) {
+      const index = tab.prompts.findIndex((p) => p.id === id);
+      if (index === -1) continue;
+      const [prompt] = tab.prompts.splice(index, 1);
+      if (choice === 'always' || choice === 'block') {
+        this.#sites.remember(prompt!.origin, prompt!.keys, choice === 'always' ? 'allow' : 'block');
+      }
+      prompt!.resolve(choice === 'once' || choice === 'always');
+      // A remembered answer may settle other questions waiting in this tab.
+      tab.prompts = tab.prompts.filter((p) => {
+        const remembered = this.#sites.resolve(p.origin, p.keys);
+        if (remembered === 'ask') return true;
+        p.resolve(remembered === 'allow');
+        return false;
+      });
+      this.#pushShellState();
+      if (this.#shownPromptId === undefined) this.#focusWebContents();
+      return;
+    }
+  }
+
+  #cancelPrompts(tab: Tab): void {
+    if (tab.prompts.length === 0) return;
+    const pending = tab.prompts;
+    tab.prompts = [];
+    for (const prompt of pending) prompt.resolve(false);
+    this.#pushShellState();
+  }
+
+  /** Shows the focused tab's oldest question (or nothing) and makes room for the bar. */
+  #syncPrompt(): void {
+    const id = layout.focusedTabId(this.#state);
+    const prompt = this.#overview || id === undefined ? undefined : this.#tabs.get(id)?.prompts[0];
+    if (prompt?.id === this.#shownPromptId) return;
+    const hadBar = this.#shownPromptId !== undefined;
+    this.#shownPromptId = prompt?.id;
+    const message: PermissionPrompt | null = prompt ? { id: prompt.id, site: displaySite(prompt.origin), request: describeKeys(prompt.keys) } : null;
+    this.#win.webContents.send(IPC.permissionPrompt, message);
+    if (hadBar !== (prompt !== undefined)) this.#relayout(false);
+  }
+
+  #topInset(): number {
+    return TOPBAR_HEIGHT + (this.#shownPromptId !== undefined ? PROMPT_BAR_HEIGHT : 0);
+  }
+
   #focusUrlField(): void {
     this.#win.webContents.focus();
     this.#win.webContents.send(IPC.focusUrl);
@@ -572,7 +656,7 @@ export class Strip {
 
   #viewport(): { width: number; height: number } {
     const { width, height } = this.#win.getContentBounds();
-    return { width, height: Math.max(0, height - TOPBAR_HEIGHT) };
+    return { width, height: Math.max(0, height - this.#topInset()) };
   }
 
   /** Recomputes the layout, commits the scroll target and starts (or skips) the animation. */
@@ -616,7 +700,7 @@ export class Strip {
           tab.pendingUrl = undefined;
         }
       }
-      const bounds = { x: Math.round(rect.x - offset), y: rect.y + TOPBAR_HEIGHT, width: rect.width, height: rect.height };
+      const bounds = { x: Math.round(rect.x - offset), y: rect.y + this.#topInset(), width: rect.width, height: rect.height };
       if (rect.focused && !this.#overview) ring = bounds;
       if (visible && !sameRect(bounds, tab.bounds)) {
         tab.view.setBounds(bounds);
@@ -680,15 +764,18 @@ export class Strip {
         tabs: column.tabs.length,
         focusedTab: column.focusedTab,
         focused: index === this.#state.focusedColumn,
+        asking: column.tabs.flatMap((tabId, row) => ((this.#tabs.get(tabId)?.prompts.length ?? 0) > 0 ? [row] : [])),
       })),
     };
     const title = tab ? this.#tabTitle(tab) : '';
     this.#win.setTitle(title ? `${title} — lenta` : 'lenta');
 
     const key = JSON.stringify(state);
-    if (!force && key === this.#lastShellState) return;
-    this.#lastShellState = key;
-    this.#win.webContents.send(IPC.state, state);
+    if (force || key !== this.#lastShellState) {
+      this.#lastShellState = key;
+      this.#win.webContents.send(IPC.state, state);
+    }
+    this.#syncPrompt();
   }
 
   #focusedContents(): WebContents | undefined {
@@ -713,6 +800,11 @@ export class Strip {
       if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
     }
   }
+}
+
+/** "meet.google.com" for https sites; the full origin otherwise, so http:// stays visible. */
+function displaySite(origin: string): string {
+  return origin.startsWith('https://') ? origin.slice('https://'.length) : origin;
 }
 
 function delay(ms: number): Promise<void> {

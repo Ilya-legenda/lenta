@@ -17,6 +17,13 @@
       </div>
       <div id="minimap" aria-hidden="true"></div>
     </header>
+    <div id="permission-bar" hidden role="alertdialog" aria-live="polite">
+      <span class="perm-text"><strong class="perm-site"></strong> wants to <span class="perm-request"></span></span>
+      <button type="button" data-choice="once">Allow once</button>
+      <button type="button" data-choice="always">Always allow</button>
+      <button type="button" data-choice="block">Block</button>
+      <button type="button" data-choice="dismiss" class="perm-dismiss" title="Not now" aria-label="Not now">×</button>
+    </div>
     <div id="focus-ring" hidden></div>
     <div id="overview" hidden>
       <div class="ov-strip"></div>

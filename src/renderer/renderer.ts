@@ -1,6 +1,6 @@
 import './style.css';
-import { FOCUS_RING_WIDTH, TOPBAR_HEIGHT } from '../shared/constants.ts';
-import type { ShellApi, ShellState } from '../shared/shell-api.ts';
+import { FOCUS_RING_WIDTH, PROMPT_BAR_HEIGHT, TOPBAR_HEIGHT } from '../shared/constants.ts';
+import type { PermissionChoice, ShellApi, ShellState } from '../shared/shell-api.ts';
 import { Overview } from './overview.ts';
 
 declare global {
@@ -13,6 +13,7 @@ const root = document.documentElement;
 root.dataset['platform'] = window.shell.platform;
 root.style.setProperty('--topbar-height', `${TOPBAR_HEIGHT}px`);
 root.style.setProperty('--ring-width', `${FOCUS_RING_WIDTH}px`);
+root.style.setProperty('--prompt-height', `${PROMPT_BAR_HEIGHT}px`);
 
 const ring = document.getElementById('focus-ring')!;
 const urlField = document.getElementById('url') as HTMLInputElement;
@@ -149,6 +150,26 @@ downloadButton.addEventListener('click', () => {
 });
 
 // ---------------------------------------------------------------------------------------------
+// Permission bar: main shows the focused tab's oldest question; the tab views move down meanwhile.
+
+const permissionBar = document.getElementById('permission-bar')!;
+let shownPrompt: number | undefined;
+
+window.shell.onPermissionPrompt((prompt) => {
+  shownPrompt = prompt?.id;
+  permissionBar.hidden = prompt === null;
+  if (!prompt) return;
+  permissionBar.querySelector('.perm-site')!.textContent = prompt.site;
+  permissionBar.querySelector('.perm-request')!.textContent = prompt.request;
+});
+
+permissionBar.addEventListener('click', (event) => {
+  const choice = (event.target as HTMLElement).closest<HTMLButtonElement>('button')?.dataset['choice'];
+  if (shownPrompt === undefined || !choice) return;
+  window.shell.decidePermission(shownPrompt, choice as PermissionChoice);
+});
+
+// ---------------------------------------------------------------------------------------------
 // Minimap: one group of dots per column, one dot per tab.
 
 function renderMinimap(state: ShellState): void {
@@ -159,6 +180,7 @@ function renderMinimap(state: ShellState): void {
       for (let i = 0; i < column.tabs; i++) {
         const dot = document.createElement('span');
         dot.className = column.focused && i === column.focusedTab ? 'dot focused' : 'dot';
+        if (column.asking.includes(i)) dot.classList.add('asking');
         group.append(dot);
       }
       return group;

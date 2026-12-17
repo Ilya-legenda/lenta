@@ -207,6 +207,14 @@ inside electron-builder's tooling; production deps are clean.
   `crashedUrl`; Mod+Shift+R loads it (not a reload of the crash page). Any real navigation
   (`did-navigate` to something else) clears it. Listeners use `#currentTab(id, contents)` so
   events from replaced (discarded) contents are ignored.
+- **Permission bar:** undecided asks go to `Strip.askPermission` (routed from `main.ts`) and
+  queue per tab (`Tab.prompts`). The focused tab's oldest prompt shows in a bar under the top
+  bar; while it's shown the views are inset by `PROMPT_BAR_HEIGHT` (`#topInset`, relayout on
+  change) because views sit above the shell. Choices: once (not remembered) / always / block
+  (remembered in `permissions.json`) / × dismiss (denied, not remembered). A remembered answer
+  also settles other queued prompts of that tab. Navigation, close, discard or crash resolve a
+  tab's pending prompts as denied. Background tabs' pending prompts mark their minimap dot.
+  No bar over the overview.
 - **User agent:** `app.userAgentFallback` has the `Electron/x` and `lenta/x` tokens
   stripped (`main/user-agent.ts`) so sites see plain Chrome. Client Hints brands still say
   "Chromium" (not "Google Chrome").
