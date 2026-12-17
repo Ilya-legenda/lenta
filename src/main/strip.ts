@@ -59,6 +59,8 @@ interface Tab {
   hiddenSince: number | undefined;
   /** Showing the crash page: the URL that crashed (shown, saved, and loaded by Mod+Shift+R). */
   crashedUrl: string | undefined;
+  /** When the user last typed into the page; such tabs aren't discarded for a while. */
+  lastTypedAt: number | undefined;
 }
 
 /**
@@ -212,6 +214,10 @@ export class Strip {
     // Only a user click moves layout focus; page-initiated focus (autofocus fields) must not.
     contents.on('input-event', (_event, input) => {
       if (input.type === 'mouseDown') this.#onTabClicked(id);
+      else if (input.type === 'keyDown' || input.type === 'char') {
+        const tab = this.#currentTab(id, contents);
+        if (tab) tab.lastTypedAt = Date.now();
+      }
     });
     // ...and must not steal keyboard focus from the focused tab either. Deferred so a click's
     // mouseDown (which updates layout focus) is processed first.
@@ -264,6 +270,7 @@ export class Strip {
       savedTitle: lazy?.title ?? '',
       hiddenSince: undefined,
       crashedUrl: undefined,
+      lastTypedAt: undefined,
     };
     this.#tabs.set(id, tab);
     return tab;
@@ -442,6 +449,7 @@ export class Strip {
         loaded: tab.pendingUrl === undefined && !contents.isDestroyed(),
         focused: tab.id === focused,
         audible: !contents.isDestroyed() && contents.isCurrentlyAudible(),
+        lastTypedAt: tab.lastTypedAt,
       };
       if (shouldDiscard(candidate, now, thresholdMs)) this.#discard(tab);
     }

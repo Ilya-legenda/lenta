@@ -8,11 +8,20 @@ export interface DiscardCandidate {
   readonly focused: boolean;
   /** Playing audio right now. */
   readonly audible: boolean;
+  /** When the user last typed into the page (keyDown/char); undefined if never. */
+  readonly lastTypedAt: number | undefined;
 }
 
-/** A tab is discarded once it has been hidden for `thresholdMs`, unless it is focused or audible. */
+/** A tab the user typed into this recently may hold unsaved input: never discard it. */
+export const TYPING_GRACE_MS = 30 * 60_000;
+
+/**
+ * A tab is discarded once it has been hidden for `thresholdMs`, unless it is focused, audible,
+ * or was typed into within the last `TYPING_GRACE_MS`.
+ */
 export function shouldDiscard(tab: DiscardCandidate, now: number, thresholdMs: number): boolean {
   if (thresholdMs <= 0 || !tab.loaded || tab.focused || tab.audible) return false;
+  if (tab.lastTypedAt !== undefined && now - tab.lastTypedAt < TYPING_GRACE_MS) return false;
   return tab.hiddenSince !== undefined && now - tab.hiddenSince >= thresholdMs;
 }
 

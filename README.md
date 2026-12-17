@@ -79,7 +79,7 @@ in on the selected tab. `Escape` returns to the tab you started from.
   "defaultWidth": "1/2",
   "searchUrl": "https://duckduckgo.com/?q=%s",
   "animationMs": 200,
-  "discardAfterMinutes": 5
+  "discardAfterMinutes": 30
 }
 ```
 
@@ -91,7 +91,7 @@ in on the selected tab. `Escape` returns to the tab you started from.
 | `defaultWidth` | Width of new columns (snapped to the nearest preset) |
 | `searchUrl` | Search engine URL; `%s` is replaced by the query |
 | `animationMs` | Scroll and zoom animation duration (0 turns animation off) |
-| `discardAfterMinutes` | Unload tabs hidden this long to save memory; they reload when shown again (0 = never). The focused tab and tabs playing audio are never unloaded |
+| `discardAfterMinutes` | Unload tabs hidden this long to save memory; they reload when shown again (0 = never). The focused tab, tabs playing audio and tabs you typed into in the last 30 minutes are never unloaded |
 
 If a setting is invalid, only that setting falls back to its default, and a warning is printed.
 Restart the browser to apply changes. A KDL config, like niri's, is planned.

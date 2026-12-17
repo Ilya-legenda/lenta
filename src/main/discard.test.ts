@@ -1,9 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { discardCheckIntervalMs, shouldDiscard, type DiscardCandidate } from './discard.ts';
+import { discardCheckIntervalMs, shouldDiscard, TYPING_GRACE_MS, type DiscardCandidate } from './discard.ts';
 
 const MIN5 = 5 * 60_000;
-const hidden: DiscardCandidate = { hiddenSince: 0, loaded: true, focused: false, audible: false };
+const hidden: DiscardCandidate = { hiddenSince: 0, loaded: true, focused: false, audible: false, lastTypedAt: undefined };
 
 describe('shouldDiscard', () => {
   it('discards a loaded tab hidden for at least the threshold', () => {
@@ -17,6 +17,12 @@ describe('shouldDiscard', () => {
     assert.equal(shouldDiscard({ ...hidden, focused: true }, late, MIN5), false);
     assert.equal(shouldDiscard({ ...hidden, audible: true }, late, MIN5), false);
     assert.equal(shouldDiscard({ ...hidden, loaded: false }, late, MIN5), false);
+  });
+
+  it('keeps a tab typed into within the last 30 minutes, however long it was hidden', () => {
+    const typed = { ...hidden, lastTypedAt: 1_000 };
+    assert.equal(shouldDiscard(typed, 1_000 + TYPING_GRACE_MS - 1, MIN5), false);
+    assert.equal(shouldDiscard(typed, 1_000 + TYPING_GRACE_MS, MIN5), true);
   });
 
   it('is off when the threshold is 0', () => {

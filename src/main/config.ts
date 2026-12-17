@@ -27,7 +27,7 @@ export const DEFAULT_CONFIG: Config = {
   defaultWidthIndex: 1,
   searchUrl: 'https://duckduckgo.com/?q=%s',
   animationMs: 200,
-  discardAfterMinutes: 5,
+  discardAfterMinutes: 30,
 };
 
 /** What a fresh config.json contains: human-friendly fractions, like niri's proportions. */
@@ -38,7 +38,7 @@ const DEFAULT_FILE = {
   defaultWidth: '1/2',
   searchUrl: 'https://duckduckgo.com/?q=%s',
   animationMs: 200,
-  discardAfterMinutes: 5,
+  discardAfterMinutes: 30,
 };
 
 export interface ConfigResult {

@@ -122,7 +122,7 @@ URL field: input with no dot and no space → search engine (configurable, defau
 
 ```json
 { "mod": "alt", "gap": 8, "widthPresets": ["1/3", "1/2", "2/3"], "defaultWidth": "1/2",
-  "searchUrl": "https://duckduckgo.com/?q=%s", "animationMs": 200, "discardAfterMinutes": 5 }
+  "searchUrl": "https://duckduckgo.com/?q=%s", "animationMs": 200, "discardAfterMinutes": 30 }
 ```
 
 `mod` ∈ alt|ctrl|meta; fractions accept `"a/b"` or numbers in (0, 1]. Invalid settings fall back
@@ -165,8 +165,9 @@ Bookmarks, history UI, extensions, sync, downloads UI, multiple windows, setting
   preload only. Tab views get no preload.
 - macOS needs an application menu with Edit roles (copy/paste/undo/select-all) or Cmd+C/V
   won't work in web content. On Windows/Linux hide the menu bar so Alt doesn't toggle it.
-- **Discarding** (`main/discard.ts`, `config.discardAfterMinutes`, default 5, 0 = off): a loaded
-  tab hidden that long — never the focused one, never `isCurrentlyAudible()` — gets its view
+- **Discarding** (`main/discard.ts`, `config.discardAfterMinutes`, default 30, 0 = off): a loaded
+  tab hidden that long — never the focused one, never `isCurrentlyAudible()`, never one typed
+  into (keyDown/char `input-event`) within `TYPING_GRACE_MS` = 30 min — gets its view
   replaced by a fresh lazy one (same id, URL, title, snapshot) via the `pendingUrl` path; the
   old contents are closed. The `destroyed` handler only removes a tab if the destroyed contents
   are still the tab's current ones. History/page state is lost on discard. Skipped while the
