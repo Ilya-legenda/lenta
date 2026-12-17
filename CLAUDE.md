@@ -165,6 +165,8 @@ Bookmarks, history UI, extensions, sync, downloads UI, multiple windows, setting
   preload only. Tab views get no preload.
 - macOS needs an application menu with Edit roles (copy/paste/undo/select-all) or Cmd+C/V
   won't work in web content. On Windows/Linux hide the menu bar so Alt doesn't toggle it.
+- Chromium logging is set to fatal-only (`--log-level=3`): routine network noise (aborted TLS
+  handshakes) otherwise floods stderr. Our own `console.warn`s are unaffected.
 - Shell webContents also needs `before-input-event` handling, or bindings die while the URL
   field is focused.
 - **Layout focus changes only by keyboard or a user click** (`input-event` mouseDown), never on

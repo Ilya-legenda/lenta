@@ -18,9 +18,42 @@
         display: grid;
         place-items: center;
       }
+      main {
+        display: grid;
+        gap: 20px;
+        justify-items: center;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: auto auto;
+        gap: 4px 16px;
+        margin: 0;
+      }
+      dt {
+        text-align: right;
+      }
+      dd {
+        margin: 0;
+      }
+      kbd {
+        font: inherit;
+        color: #a0a0a0;
+      }
     </style>
   </head>
   <body>
-    <p>Type an address or a search above</p>
+    <main>
+      <p>Type an address or a search above</p>
+      <dl>
+        <dt><kbd>Mod+H / L</kbd></dt><dd>focus column left / right</dd>
+        <dt><kbd>Mod+J / K</kbd></dt><dd>focus tab down / up</dd>
+        <dt><kbd>Mod+T / W</kbd></dt><dd>new / close tab</dd>
+        <dt><kbd>Mod+E</kbd></dt><dd>edit address</dd>
+        <dt><kbd>Mod+R / F</kbd></dt><dd>cycle width / maximize</dd>
+        <dt><kbd>Mod+, / .</kbd></dt><dd>stack into / out of column</dd>
+        <dt><kbd>Mod+O</kbd></dt><dd>overview</dd>
+      </dl>
+      <p>Mod is Option on macOS, Alt elsewhere (set in config.json)</p>
+    </main>
   </body>
 </html>

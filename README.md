@@ -1,0 +1,131 @@
+# niri-browser
+
+A keyboard-driven desktop web browser inspired by [niri](https://github.com/YaLTeR/niri), the
+scrollable-tiling Wayland compositor. There is no tab bar: every tab is a column on an infinite
+horizontal strip, and you move along it with the keyboard.
+
+<!-- TODO: record a demo and save it as docs/demo.gif -->
+![niri-browser demo](docs/demo.gif)
+
+## How it works
+
+- **Tabs are columns.** A new tab opens as a new column to the right of the focused one.
+  Existing columns never resize.
+- **Stacks.** A column can hold several tabs stacked vertically, sharing its height.
+- **Minimal scrolling.** The view scrolls just enough to keep the focused column fully visible,
+  with a short ease-out animation (niri's default behavior).
+- **Widths.** Columns are 1/3, 1/2 or 2/3 of the window, or maximized to full width.
+- **Overview.** Zoom out to see the whole strip, pick a tab, and zoom back in on it.
+- **Session restore.** Columns, stacks, widths, URLs and focus are restored on launch. Tabs
+  load lazily, when they first scroll into view.
+
+## Getting started
+
+Requires Node.js 23.6 or newer. It runs on macOS, Linux and Windows. Development and testing
+happen mostly on macOS (Apple Silicon).
+
+```sh
+npm install
+npm start          # build and launch
+npm run dev        # rebuild and restart on every change
+npm test           # unit tests (node:test, no Electron needed)
+npm run typecheck
+npm run build      # bundle into dist/
+```
+
+## Keybindings
+
+`Mod` is **Option (⌥)** on macOS and **Alt** on Linux and Windows. You can change it in the
+[config](#configuration). Keys are matched by physical position, so they work on any keyboard
+layout.
+
+| Keys | Action |
+|------|--------|
+| `Mod+H` / `Mod+L` | Focus column left / right |
+| `Mod+J` / `Mod+K` | Focus tab down / up within the column |
+| `Mod+Shift+H` / `Mod+Shift+L` | Move column left / right |
+| `Mod+T` | New tab (new column, focus the address bar) |
+| `Mod+W` | Close tab |
+| `Mod+E` | Edit the current tab's address |
+| `Mod+R` | Cycle column width (1/3 → 1/2 → 2/3) |
+| `Mod+F` | Maximize / unmaximize column |
+| `Mod+,` | Consume the next column's top tab into the focused column |
+| `Mod+.` | Expel the focused tab into its own column |
+| `Mod+O` | Toggle overview |
+| `Mod+[` / `Mod+]` | Back / forward |
+| `Mod+Shift+R` | Reload |
+
+**Address bar:** `Enter` loads, `Escape` returns to the page. Text without a dot, or with a
+space, goes to the search engine. `localhost:3000` is treated as an address.
+
+**Overview:** arrow keys or `h` `j` `k` `l` move the selection. `Enter`, a click or `Mod+O` zooms
+in on the selected tab. `Escape` returns to the tab you started from.
+
+## Configuration
+
+`config.json` is created with the defaults on first launch, in the app's data folder:
+
+| OS | Location |
+|----|----------|
+| macOS | `~/Library/Application Support/niri-browser/` |
+| Linux | `~/.config/niri-browser/` |
+| Windows | `%APPDATA%\niri-browser\` |
+
+```json
+{
+  "mod": "alt",
+  "gap": 8,
+  "widthPresets": ["1/3", "1/2", "2/3"],
+  "defaultWidth": "1/2",
+  "searchUrl": "https://duckduckgo.com/?q=%s",
+  "animationMs": 200
+}
+```
+
+| Setting | Meaning |
+|---------|---------|
+| `mod` | `"alt"` (Option on macOS), `"ctrl"` or `"meta"` (Cmd / Win / Super) |
+| `gap` | Gap between columns and tabs, in px (0–64) |
+| `widthPresets` | Widths cycled by `Mod+R`, as fractions like `"1/3"` or `0.5` |
+| `defaultWidth` | Width of new columns (snapped to the nearest preset) |
+| `searchUrl` | Search engine URL; `%s` is replaced by the query |
+| `animationMs` | Scroll and zoom animation duration (0 turns animation off) |
+
+If a setting is invalid, only that setting falls back to its default, and a warning is printed.
+Restart the browser to apply changes. A KDL config, like niri's, is planned.
+
+The session is saved next to the config as `session.json`.
+
+## Architecture
+
+```
+src/
+  core/layout/  Pure TypeScript layout engine: zero Electron/DOM/Node imports
+  main/         Electron main process: window, tab views, input, animation, snapshots,
+                session, config
+  preload/      Typed bridge between main and the shell UI
+  renderer/     Shell UI: address bar, column minimap, focus ring, overview
+  shared/       IPC channel names and types shared by main, preload and renderer
+```
+
+- **`core/layout`** owns the strip state: columns, stacks, focus, widths and view offset. It
+  exposes pure functions (`addTab`, `focusLeft`, `consumeIntoColumn`, `computeLayout`, …) and
+  is reusable outside this app. The overview runs its selection through the same engine.
+  `tsconfig.core.json` and a unit test make sure no platform import sneaks in.
+- **Each tab is its own `WebContentsView`**, positioned with `setBounds`. There are no
+  `<webview>`s or iframes, so sites that block framing still work.
+- **Input** is intercepted with `before-input-event` on every web contents. `globalShortcut` is
+  not used, so nothing is captured outside the app.
+- **Performance.** Only tabs on screen, plus one column on each side, are visible. The others
+  are hidden and throttled. The scroll animation runs in the main process, and only views that
+  actually move are touched. The overview draws downscaled JPEG snapshots, never live pages,
+  so it stays smooth with 50+ tabs.
+
+## Not yet
+
+Bookmarks, history UI, extensions, sync, downloads UI, multiple windows and a settings UI are
+out of scope for now.
+
+## License
+
+TBD.

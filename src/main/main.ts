@@ -11,6 +11,10 @@ const BACKGROUND = '#121212';
 const userDataOverride = process.env['NIRI_BROWSER_USER_DATA'];
 if (userDataOverride) app.setPath('userData', userDataOverride);
 
+// Chromium logs routine network noise (e.g. TLS handshakes aborted by sites or proxies) as
+// ERROR on stderr. Keep only fatal ones; our own warnings go through console and still show.
+app.commandLine.appendSwitch('log-level', '3');
+
 function installMenu(): void {
   if (process.platform === 'darwin') {
     // Edit roles are required for Cmd+C/V/X/Z/A to work inside web content on macOS.

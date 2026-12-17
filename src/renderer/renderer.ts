@@ -93,6 +93,17 @@ function renderMinimap(state: ShellState): void {
       return group;
     }),
   );
+  revealFocusedColumn();
+}
+
+/** With many columns the minimap overflows; scroll it minimally to keep the focused dot in view. */
+function revealFocusedColumn(): void {
+  const focused = minimap.querySelector<HTMLElement>('.column.focused');
+  if (!focused) return;
+  const left = focused.offsetLeft - minimap.offsetLeft;
+  const right = left + focused.offsetWidth;
+  if (left < minimap.scrollLeft) minimap.scrollLeft = left;
+  else if (right > minimap.scrollLeft + minimap.clientWidth) minimap.scrollLeft = right - minimap.clientWidth;
 }
 
 // ---------------------------------------------------------------------------------------------
