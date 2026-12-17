@@ -33,6 +33,7 @@ describe('parseConfig', () => {
       defaultWidth: '3/4',
       searchUrl: 'https://www.google.com/search?q=%s',
       animationMs: 0,
+      discardAfterMinutes: 0.5,
     });
     assert.deepEqual(warnings, []);
     assert.deepEqual(config, {
@@ -42,13 +43,21 @@ describe('parseConfig', () => {
       defaultWidthIndex: 2,
       searchUrl: 'https://www.google.com/search?q=%s',
       animationMs: 0,
+      discardAfterMinutes: 0.5,
     });
   });
 
   it('falls back per setting and explains why', () => {
-    const { config, warnings } = parseConfig({ mod: 'super', gap: -1, widthPresets: ['1/2', 'big'], searchUrl: 'ddg', animationMs: 1.5 });
+    const { config, warnings } = parseConfig({
+      mod: 'super',
+      gap: -1,
+      widthPresets: ['1/2', 'big'],
+      searchUrl: 'ddg',
+      animationMs: 1.5,
+      discardAfterMinutes: -1,
+    });
     assert.deepEqual(config, DEFAULT_CONFIG);
-    assert.equal(warnings.length, 5);
+    assert.equal(warnings.length, 6);
     assert.match(warnings[0]!, /^mod: expected/);
   });
 

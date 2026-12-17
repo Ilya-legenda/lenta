@@ -7,6 +7,7 @@ import { IPC, TOPBAR_HEIGHT } from '../shared/constants.ts';
 import type { OverviewPayload, OverviewTab, ScreenRect, ShellState } from '../shared/shell-api.ts';
 import { Animator } from './animator.ts';
 import { nearestIndex, type Config } from './config.ts';
+import { discardCheckIntervalMs, shouldDiscard } from './discard.ts';
 import { matchAction, type Action } from './keybindings.ts';
 import type { Session, SessionColumn } from './session.ts';
 import { SnapshotStore } from './snapshots.ts';
@@ -53,6 +54,8 @@ interface Tab {
   pendingUrl: string | undefined;
   /** Title from the saved session, shown until the page loads. */
   savedTitle: string;
+  /** When the view was last hidden (for discarding); undefined while visible. */
+  hiddenSince: number | undefined;
 }
 
 /**
@@ -74,6 +77,7 @@ export class Strip {
   /** Tabs whose column intersects the viewport (not counting pre-warmed neighbours). */
   #inViewport = new Set<TabId>();
   readonly #snapshotTimer: ReturnType<typeof setInterval>;
+  readonly #discardTimer: ReturnType<typeof setInterval> | undefined;
   /** While true, every view is hidden and the shell draws the overview from snapshots. */
   #overview = false;
   /** Called after anything that belongs in the saved session changed (debounced by the caller). */
@@ -101,6 +105,10 @@ export class Strip {
     shell.ipc.on(IPC.cancelEdit, () => this.#focusWebContents());
     shell.ipc.on(IPC.overviewPick, (_event, id: TabId) => this.#closeOverview(id));
     this.#snapshotTimer = setInterval(() => this.#captureVisible(), SNAPSHOT_INTERVAL_MS);
+    const discardAfterMs = config.discardAfterMinutes * 60_000;
+    if (discardAfterMs > 0) {
+      this.#discardTimer = setInterval(() => this.#discardStale(discardAfterMs), discardCheckIntervalMs(discardAfterMs));
+    }
     win.on('resize', () => this.#relayout(false));
     win.on('closed', () => this.#dispose());
   }
@@ -223,13 +231,24 @@ export class Strip {
       if (this.#tabs.get(id)?.visible && !this.#overview) void this.#capture(id);
     });
     contents.on('page-title-updated', pageChanged);
-    // Covers contents closed by the page itself (window.close()) or crashing for good.
-    contents.on('destroyed', () => this.#removeTab(id));
+    // Covers contents closed by the page itself (window.close()) or crashing for good. Ignored
+    // when the tab has moved on to new contents (discarded and replaced).
+    contents.on('destroyed', () => {
+      if (this.#tabs.get(id)?.view.webContents === contents) this.#removeTab(id);
+    });
     this.attachKeybindings(contents);
 
     this.#win.contentView.addChildView(view);
     if (lazy) view.setVisible(false);
-    const tab: Tab = { id, view, bounds: undefined, visible: !lazy, pendingUrl: lazy?.url, savedTitle: lazy?.title ?? '' };
+    const tab: Tab = {
+      id,
+      view,
+      bounds: undefined,
+      visible: !lazy,
+      pendingUrl: lazy?.url,
+      savedTitle: lazy?.title ?? '',
+      hiddenSince: undefined,
+    };
     this.#tabs.set(id, tab);
     return tab;
   }
@@ -381,6 +400,35 @@ export class Strip {
     this.#focusWebContents();
   }
 
+  /** Unloads tabs hidden for too long (except focused or audible ones); they reload when shown. */
+  #discardStale(thresholdMs: number): void {
+    if (this.#overview || this.#win.isDestroyed()) return;
+    const focused = layout.focusedTabId(this.#state);
+    const now = Date.now();
+    for (const tab of [...this.#tabs.values()]) {
+      const contents = tab.view.webContents;
+      const candidate = {
+        hiddenSince: tab.hiddenSince,
+        loaded: tab.pendingUrl === undefined && !contents.isDestroyed(),
+        focused: tab.id === focused,
+        audible: !contents.isDestroyed() && contents.isCurrentlyAudible(),
+      };
+      if (shouldDiscard(candidate, now, thresholdMs)) this.#discard(tab);
+    }
+  }
+
+  /**
+   * Replaces a tab's view with a fresh, unloaded one (same id, URL, title and snapshot) and
+   * closes the old contents. The lazy-restore path reloads it the next time it becomes visible.
+   * Back/forward history and page state are lost, as in other browsers' discarding.
+   */
+  #discard(tab: Tab): void {
+    const lazy = { url: this.#tabUrl(tab), title: this.#tabTitle(tab) };
+    this.#createTab(tab.id, { lazy }); // replaces the map entry before the old contents die
+    this.#win.contentView.removeChildView(tab.view);
+    if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
+  }
+
   #captureVisible(): Promise<unknown> {
     if (this.#overview || this.#win.isDestroyed() || this.#win.isMinimized() || !this.#win.isVisible()) {
       return Promise.resolve();
@@ -437,6 +485,7 @@ export class Strip {
       if (visible !== tab.visible) {
         tab.visible = visible;
         tab.view.setVisible(visible);
+        tab.hiddenSince = visible ? undefined : Date.now();
         visibilityChanged = true;
         if (visible && tab.pendingUrl !== undefined) {
           load(tab.view.webContents, tab.pendingUrl || NEW_TAB_URL);
@@ -525,6 +574,7 @@ export class Strip {
   #dispose(): void {
     this.#animator.dispose();
     clearInterval(this.#snapshotTimer);
+    clearInterval(this.#discardTimer);
     // WebContentsView contents are not destroyed with the window. Clear first so the
     // resulting 'destroyed' events are no-ops.
     const tabs = [...this.#tabs.values()];

@@ -16,6 +16,8 @@ export interface Config {
   /** Search URL template; `%s` is replaced by the URI-encoded query. */
   readonly searchUrl: string;
   readonly animationMs: number;
+  /** Hidden tabs are discarded (unloaded, reloaded when shown) after this long; 0 = never. */
+  readonly discardAfterMinutes: number;
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -25,6 +27,7 @@ export const DEFAULT_CONFIG: Config = {
   defaultWidthIndex: 1,
   searchUrl: 'https://duckduckgo.com/?q=%s',
   animationMs: 200,
+  discardAfterMinutes: 5,
 };
 
 /** What a fresh config.json contains: human-friendly fractions, like niri's proportions. */
@@ -35,6 +38,7 @@ const DEFAULT_FILE = {
   defaultWidth: '1/2',
   searchUrl: 'https://duckduckgo.com/?q=%s',
   animationMs: 200,
+  discardAfterMinutes: 5,
 };
 
 export interface ConfigResult {
@@ -62,6 +66,13 @@ export function parseConfig(raw: unknown): ConfigResult {
   const gap = intInRange(raw, 'gap', 0, 64, DEFAULT_CONFIG.gap, invalid);
   const animationMs = intInRange(raw, 'animationMs', 0, 2000, DEFAULT_CONFIG.animationMs, invalid);
 
+  let discardAfterMinutes = DEFAULT_CONFIG.discardAfterMinutes;
+  if (raw['discardAfterMinutes'] !== undefined) {
+    const value = raw['discardAfterMinutes'];
+    if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1440) discardAfterMinutes = value;
+    else invalid('discardAfterMinutes', 'a number of minutes in [0, 1440] (0 = never)');
+  }
+
   let searchUrl = DEFAULT_CONFIG.searchUrl;
   if (raw['searchUrl'] !== undefined) {
     const value = raw['searchUrl'];
@@ -84,7 +95,7 @@ export function parseConfig(raw: unknown): ConfigResult {
     else invalid('defaultWidth', 'a fraction in (0, 1] like "1/2" or 0.5');
   }
 
-  return { config: { mod, gap, widthPresets, defaultWidthIndex, searchUrl, animationMs }, warnings };
+  return { config: { mod, gap, widthPresets, defaultWidthIndex, searchUrl, animationMs, discardAfterMinutes }, warnings };
 }
 
 /**
