@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyCheck, classifyRequest, describeDenial, describeKeys, isSiteKey, originOf } from './permissions.ts';
+import { canPrompt, classifyCheck, classifyRequest, describeDenial, describeKeys, isSiteKey, originOf, queryNameToKey, reportedState } from './permissions.ts';
 
 describe('classifyRequest', () => {
   it('grants sanitized clipboard writes and fullscreen without asking', () => {
@@ -71,6 +71,29 @@ describe('isSiteKey / originOf', () => {
     assert.equal(originOf('http://localhost:3000/'), 'http://localhost:3000');
     assert.equal(originOf('data:text/html,hi'), undefined);
     assert.equal(originOf('nonsense'), undefined);
+  });
+});
+
+describe('reported states', () => {
+  it('maps queryable names to site keys', () => {
+    assert.equal(queryNameToKey('notifications'), 'notifications');
+    assert.equal(queryNameToKey('camera'), 'camera');
+    assert.equal(queryNameToKey('persistent-storage'), undefined);
+    assert.equal(queryNameToKey('media'), undefined);
+  });
+
+  it('reports undecided as prompt, like Chrome', () => {
+    assert.equal(reportedState(undefined), 'prompt');
+    assert.equal(reportedState('allow'), 'granted');
+    assert.equal(reportedState('block'), 'denied');
+  });
+
+  it('only corrects pages that can actually ask', () => {
+    assert.equal(canPrompt('https://mail.example.com/inbox'), true);
+    assert.equal(canPrompt('http://localhost:3000/'), true);
+    assert.equal(canPrompt('http://insecure.example/'), false);
+    assert.equal(canPrompt('file:///tmp/x.html'), false);
+    assert.equal(canPrompt('not a url'), false);
   });
 });
 

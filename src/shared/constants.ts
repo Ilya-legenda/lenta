@@ -29,4 +29,6 @@ export const IPC = {
   downloadReveal: 'shell:download-reveal',
   permissionDecision: 'shell:permission-decision',
   sitePermissionsReset: 'shell:site-permissions-reset',
+  // tab preload → main (sync)
+  permissionState: 'tab:permission-state',
 } as const;

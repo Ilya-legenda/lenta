@@ -92,6 +92,32 @@ export function describeKeys(keys: readonly SiteKey[]): string {
   return phrases.length <= 1 ? (phrases[0] ?? '') : `${phrases.slice(0, -1).join(', ')} and ${phrases.at(-1)}`;
 }
 
+/**
+ * What a page is told when it reads a permission's state (`Notification.permission`,
+ * `navigator.permissions.query`). Electron's checks are yes/no, so without this an undecided
+ * permission would read as "denied" and some sites would never offer to ask.
+ */
+export type ReportedState = 'granted' | 'denied' | 'prompt';
+
+/** Names pages query that map to a site key (others keep the browser's own answer). */
+export function queryNameToKey(name: string): SiteKey | undefined {
+  return ['notifications', 'geolocation', 'camera', 'microphone', 'midi', 'clipboard-read'].includes(name) ? (name as SiteKey) : undefined;
+}
+
+export function reportedState(decision: Decision | undefined): ReportedState {
+  return decision === 'allow' ? 'granted' : decision === 'block' ? 'denied' : 'prompt';
+}
+
+/** Pages that can actually be asked: secure contexts (https, and http only on localhost). */
+export function canPrompt(url: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return protocol === 'https:' || (protocol === 'http:' && (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]'));
+  } catch {
+    return false;
+  }
+}
+
 /** The origin a permission is remembered for, or undefined for opaque/unusable URLs. */
 export function originOf(url: string): string | undefined {
   try {

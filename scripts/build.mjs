@@ -19,6 +19,7 @@ const builds = [
   { ...common, platform: 'node', format: 'cjs', external: ['electron'], entryPoints: ['src/main/main.ts'], outfile: `${outdir}/main.cjs` },
   // Sandboxed preloads must be a single CommonJS file.
   { ...common, platform: 'node', format: 'cjs', external: ['electron'], entryPoints: ['src/preload/preload.ts'], outfile: `${outdir}/preload.cjs` },
+  { ...common, platform: 'node', format: 'cjs', external: ['electron'], entryPoints: ['src/preload/tab-preload.ts'], outfile: `${outdir}/tab-preload.cjs` },
   { ...common, platform: 'browser', format: 'iife', entryPoints: ['src/renderer/renderer.ts'], outfile: `${outdir}/renderer/renderer.js` },
 ];
 

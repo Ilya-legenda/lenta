@@ -1,11 +1,11 @@
-import { app, BrowserWindow, Menu, session, type WebContents } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, session, type WebContents } from 'electron';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { IPC } from '../shared/constants.ts';
 import { loadConfig, type Config } from './config.ts';
 import { Downloads } from './downloads.ts';
 import { carryOverLegacyFiles, LEGACY_APP_NAME } from './legacy.ts';
-import { classifyCheck, classifyRequest, describeDenial, originOf, type SiteKey } from './permissions.ts';
+import { canPrompt, classifyCheck, classifyRequest, describeDenial, originOf, queryNameToKey, reportedState, type SiteKey } from './permissions.ts';
 import { loadSession, SessionWriter } from './session.ts';
 import { SitePermissions } from './site-permissions.ts';
 import { chromeUserAgent } from './user-agent.ts';
@@ -69,6 +69,14 @@ function installPermissionPolicy(sites: SitePermissions, ask: AskPermission): vo
     if (key === 'allow' || key === 'deny') return key === 'allow';
     const origin = originOf(requestingOrigin);
     return origin !== undefined && sites.get(origin, key) === 'allow';
+  });
+  // Tab preloads ask how a permission should read; the site is taken from the sending frame,
+  // never from the page. Undecided reads as "prompt" instead of Electron's yes/no "denied".
+  ipcMain.on(IPC.permissionState, (event, name: unknown) => {
+    const url = event.senderFrame?.url ?? '';
+    const key = typeof name === 'string' ? queryNameToKey(name) : undefined;
+    const origin = originOf(url);
+    event.returnValue = key && origin && canPrompt(url) ? reportedState(sites.get(origin, key)) : 'native';
   });
   // WebHID / WebUSB / Web Serial device access.
   ses.setDevicePermissionHandler(() => false);

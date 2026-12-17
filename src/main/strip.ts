@@ -46,7 +46,14 @@ interface TabInit {
   readonly adopt?: WebContents;
 }
 
-const TAB_WEB_PREFERENCES = { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: true };
+const TAB_WEB_PREFERENCES = {
+  sandbox: true,
+  contextIsolation: true,
+  nodeIntegration: false,
+  backgroundThrottling: true,
+  // Only corrects how undecided permissions read; exposes nothing to pages (see tab-preload.ts).
+  preload: path.join(__dirname, 'tab-preload.cjs'),
+};
 
 interface Tab {
   readonly id: TabId;

@@ -217,9 +217,14 @@ inside electron-builder's tooling; production deps are clean.
   No bar over the overview.
 - **Site indicator:** `ShellState.site` lists the focused tab's remembered decisions (http/https
   origins only); the top-bar `#site-perms` button shows them and its click forgets the site.
-- **Electron limitation:** permission *checks* are boolean — there is no "prompt" state, so an
-  undecided permission reads as `denied` (`Notification.permission`, `permissions.query`).
-  Requests still prompt; only sites that check first and never request are affected.
+- **Permission state correction** (`src/preload/tab-preload.ts`, tabs' only preload): Electron's
+  permission checks are yes/no, so undecided would read as `denied` and sites that check first
+  (webmail notifications) would never ask. The preload runs before page scripts (main frame
+  only) and, via `contextBridge.executeInMainWorld`, overrides `Notification.permission` and
+  `navigator.permissions.query` to read `default`/`prompt` when undecided. The state comes from
+  a sync IPC (`tab:permission-state`) that main answers from `permissions.json` using the
+  *sending frame's* URL, never page input; insecure pages and unknown names keep the native
+  answer. Nothing is added to `window`. Not covered: cross-origin iframes, service workers.
 - **User agent:** `app.userAgentFallback` has the `Electron/x` and `lenta/x` tokens
   stripped (`main/user-agent.ts`) so sites see plain Chrome. Client Hints brands still say
   "Chromium" (not "Google Chrome").
