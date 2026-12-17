@@ -215,6 +215,11 @@ inside electron-builder's tooling; production deps are clean.
   also settles other queued prompts of that tab. Navigation, close, discard or crash resolve a
   tab's pending prompts as denied. Background tabs' pending prompts mark their minimap dot.
   No bar over the overview.
+- **Site indicator:** `ShellState.site` lists the focused tab's remembered decisions (http/https
+  origins only); the top-bar `#site-perms` button shows them and its click forgets the site.
+- **Electron limitation:** permission *checks* are boolean — there is no "prompt" state, so an
+  undecided permission reads as `denied` (`Notification.permission`, `permissions.query`).
+  Requests still prompt; only sites that check first and never request are affected.
 - **User agent:** `app.userAgentFallback` has the `Electron/x` and `lenta/x` tokens
   stripped (`main/user-agent.ts`) so sites see plain Chrome. Client Hints brands still say
   "Chromium" (not "Google Chrome").

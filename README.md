@@ -159,11 +159,21 @@ src/
 
 ## Privacy and permissions
 
-Sites get only two permissions: writing to the clipboard and going fullscreen. `mailto:` and
-`tel:` links open in your mail or phone app. Links to any other app (Zoom, file shares, …),
-camera, microphone, location, notifications, MIDI, USB/HID/serial devices and the rest are
-denied, and each denied request is logged with the site's origin. A per-site prompt in the top bar is
-planned.
+Every site may write to the clipboard and go fullscreen, and `mailto:` / `tel:` links open in
+your mail or phone app. When a site wants more, a bar under the top bar asks you:
+
+> **meet.google.com** wants to use your camera and microphone — Allow once · Always allow · Block · ×
+
+- **Asked:** camera, microphone, location, notifications, MIDI, reading the clipboard, and links
+  into other apps (Zoom, Slack, …).
+- **Always denied:** USB / HID / serial devices, screen sharing, and links to risky schemes
+  (`file:`, `smb:`, `ms-msdt:`, …).
+- A background tab's question waits until you switch to it (its dot on the minimap turns
+  orange). Leaving the page or closing the tab answers "no".
+- "Always allow" and "Block" are remembered per site in `permissions.json` next to the config.
+  When the current site has remembered decisions, an icon appears in the top bar; click it to
+  forget them.
+- Denied requests are logged with the site's origin only.
 
 ## Not yet
 

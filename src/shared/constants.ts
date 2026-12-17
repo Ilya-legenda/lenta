@@ -28,4 +28,5 @@ export const IPC = {
   findStop: 'shell:find-stop',
   downloadReveal: 'shell:download-reveal',
   permissionDecision: 'shell:permission-decision',
+  sitePermissionsReset: 'shell:site-permissions-reset',
 } as const;

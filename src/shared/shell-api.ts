@@ -21,6 +21,8 @@ export interface ShellState {
   /** URL of the focused tab; empty for the new-tab page. */
   readonly url: string;
   readonly loading: boolean;
+  /** Remembered permission decisions for the focused tab's site; null when there are none. */
+  readonly site: SitePermissionsInfo | null;
   /** Page zoom factor of the focused tab (1 = 100%). */
   readonly zoom: number;
   readonly columns: readonly MinimapColumn[];
@@ -63,6 +65,14 @@ export interface DownloadInfo {
   readonly percent: number | null;
 }
 
+export interface SitePermissionsInfo {
+  readonly origin: string;
+  /** Shown to the user: host for https, full origin otherwise. */
+  readonly site: string;
+  /** Keys like "camera", "geolocation", "external:zoommtg:" with their remembered decision. */
+  readonly permissions: readonly { readonly key: string; readonly decision: 'allow' | 'block' }[];
+}
+
 /** A site asking the focused tab's user for a permission. */
 export interface PermissionPrompt {
   readonly id: number;
@@ -103,6 +113,8 @@ export interface ShellApi {
   /** The prompt to show for the focused tab, or null to hide the permission bar. */
   onPermissionPrompt(listener: (prompt: PermissionPrompt | null) => void): void;
   decidePermission(id: number, choice: PermissionChoice): void;
+  /** Forget every remembered permission decision for a site. */
+  resetSitePermissions(origin: string): void;
   /** Load what the user typed into the focused tab. */
   navigate(text: string): void;
   /** User left the URL field (Escape): give keyboard focus back to the focused tab. */

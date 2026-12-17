@@ -8,7 +8,7 @@ import type { OverviewPayload, OverviewTab, PermissionChoice, PermissionPrompt, 
 import { Animator } from './animator.ts';
 import { nearestIndex, type Config } from './config.ts';
 import { discardCheckIntervalMs, shouldDiscard } from './discard.ts';
-import { describeKeys, type SiteKey } from './permissions.ts';
+import { describeKeys, originOf, type SiteKey } from './permissions.ts';
 import type { SitePermissions } from './site-permissions.ts';
 import { matchAction, type Action } from './keybindings.ts';
 import type { Session, SessionColumn } from './session.ts';
@@ -130,6 +130,10 @@ export class Strip {
     shell.ipc.on(IPC.cancelEdit, () => this.#focusWebContents());
     shell.ipc.on(IPC.overviewPick, (_event, id: TabId) => this.#closeOverview(id));
     shell.ipc.on(IPC.permissionDecision, (_event, id: number, choice: PermissionChoice) => this.#decide(id, choice));
+    shell.ipc.on(IPC.sitePermissionsReset, (_event, origin: string) => {
+      this.#sites.forget(origin);
+      this.#pushShellState();
+    });
     shell.ipc.on(IPC.find, (_event, text: string, forward: boolean, newSearch: boolean) => this.#find(text, forward, newSearch));
     shell.ipc.on(IPC.findStop, () => {
       this.#stopFind();
@@ -645,6 +649,14 @@ export class Strip {
     if (hadBar !== (prompt !== undefined)) this.#relayout(false);
   }
 
+  /** Remembered decisions for the tab's site (http/https only), for the top-bar indicator. */
+  #siteInfo(tab: Tab | undefined): ShellState['site'] {
+    const url = tab ? this.#tabUrl(tab) : '';
+    const origin = /^https?:/.test(url) ? originOf(url) : undefined;
+    const permissions = origin === undefined ? [] : this.#sites.list(origin);
+    return origin === undefined || permissions.length === 0 ? null : { origin, site: displaySite(origin), permissions };
+  }
+
   #topInset(): number {
     return TOPBAR_HEIGHT + (this.#shownPromptId !== undefined ? PROMPT_BAR_HEIGHT : 0);
   }
@@ -760,6 +772,7 @@ export class Strip {
       url: tab ? this.#tabUrl(tab) : '',
       loading: contents?.isLoading() ?? false,
       zoom: contents ? Math.round(contents.getZoomFactor() * 100) / 100 : 1,
+      site: this.#siteInfo(tab),
       columns: this.#state.columns.map((column, index) => ({
         tabs: column.tabs.length,
         focusedTab: column.focusedTab,

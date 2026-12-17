@@ -48,6 +48,26 @@ body {
   border-color: var(--accent);
 }
 
+#site-perms {
+  display: flex;
+  gap: 2px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--field-bg);
+  font: inherit;
+  cursor: pointer;
+}
+
+#site-perms[hidden] {
+  display: none;
+}
+
+#site-perms .blocked {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
 #download {
   max-width: 240px;
   padding: 2px 10px;

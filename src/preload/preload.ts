@@ -49,6 +49,9 @@ const api: ShellApi = {
   decidePermission(id, choice) {
     ipcRenderer.send(IPC.permissionDecision, id, choice);
   },
+  resetSitePermissions(origin) {
+    ipcRenderer.send(IPC.sitePermissionsReset, origin);
+  },
   navigate(text) {
     ipcRenderer.send(IPC.navigate, text);
   },

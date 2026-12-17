@@ -21,7 +21,7 @@ const minimap = document.getElementById('minimap')!;
 const topbar = document.getElementById('topbar')!;
 const zoomBadge = document.getElementById('zoom')!;
 
-let current: ShellState = { url: '', loading: false, zoom: 1, columns: [] };
+let current: ShellState = { url: '', loading: false, site: null, zoom: 1, columns: [] };
 
 // ---------------------------------------------------------------------------------------------
 // Focus ring
@@ -48,6 +48,7 @@ window.shell.onState((state) => {
   current = state;
   if (!editingUrl()) urlField.value = state.url;
   topbar.classList.toggle('loading', state.loading);
+  renderSitePermissions(state);
   zoomBadge.hidden = state.zoom === 1;
   zoomBadge.textContent = `${Math.round(state.zoom * 100)}%`;
   renderMinimap(state);
@@ -167,6 +168,42 @@ permissionBar.addEventListener('click', (event) => {
   const choice = (event.target as HTMLElement).closest<HTMLButtonElement>('button')?.dataset['choice'];
   if (shownPrompt === undefined || !choice) return;
   window.shell.decidePermission(shownPrompt, choice as PermissionChoice);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Site permissions indicator: what's remembered for the focused site; click to forget it all.
+
+const sitePerms = document.getElementById('site-perms') as HTMLButtonElement;
+const PERMISSION_ICONS: Record<string, [icon: string, name: string]> = {
+  camera: ['📷', 'camera'],
+  microphone: ['🎙', 'microphone'],
+  geolocation: ['📍', 'location'],
+  notifications: ['🔔', 'notifications'],
+  midi: ['🎹', 'MIDI'],
+  'clipboard-read': ['📋', 'clipboard'],
+};
+
+function permissionLabel(key: string): [icon: string, name: string] {
+  return PERMISSION_ICONS[key] ?? ['↗', `${key.replace(/^external:/, '')} links`];
+}
+
+function renderSitePermissions(state: ShellState): void {
+  sitePerms.hidden = state.site === null;
+  if (!state.site) return;
+  sitePerms.replaceChildren(
+    ...state.site.permissions.map(({ key, decision }) => {
+      const icon = document.createElement('span');
+      icon.textContent = permissionLabel(key)[0];
+      if (decision === 'block') icon.className = 'blocked';
+      return icon;
+    }),
+  );
+  const summary = state.site.permissions.map(({ key, decision }) => `${permissionLabel(key)[1]}: ${decision === 'allow' ? 'allowed' : 'blocked'}`).join(', ');
+  sitePerms.title = `${state.site.site} — ${summary}. Click to forget these decisions.`;
+}
+
+sitePerms.addEventListener('click', () => {
+  if (current.site) window.shell.resetSitePermissions(current.site.origin);
 });
 
 // ---------------------------------------------------------------------------------------------
