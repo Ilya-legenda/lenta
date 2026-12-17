@@ -22,7 +22,8 @@
     "start": "npm run build && electron .",
     "test": "node --test \"src/**/*.test.ts\"",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.core.json",
-    "icon": "electron scripts/render-icon.mjs"
+    "icon": "electron scripts/render-icon.mjs",
+    "dist": "npm run build && electron-builder --publish never"
   },
   "engines": {
     "node": ">=23.6"
@@ -30,6 +31,7 @@
   "devDependencies": {
     "@types/node": "^24.19.5",
     "electron": "^45.8.1",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2"
   }

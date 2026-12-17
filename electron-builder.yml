@@ -1,0 +1,40 @@
+# Installers for macOS, Linux and Windows. Local: `npm run dist`. CI builds each OS natively on a
+# version tag and uploads to a draft GitHub release (.github/workflows/release.yml).
+appId: io.github.ilya-legenda.lenta
+productName: lenta
+copyright: Copyright © 2026 Ilya-legenda
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**
+  - package.json
+  - LICENSE
+asar: true
+
+mac:
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  category: public.app-category.productivity
+  # Not signed or notarized yet: needs an Apple Developer ID. Until then the README explains how
+  # to open it past Gatekeeper.
+  identity: null
+
+linux:
+  target: [AppImage, deb]
+  category: Network
+  synopsis: Scrollable-tiling web browser inspired by niri
+
+win:
+  target: nsis
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+
+publish:
+  provider: github
+  owner: Ilya-legenda
+  repo: lenta
+  releaseType: draft

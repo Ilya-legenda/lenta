@@ -20,6 +20,25 @@ keyboard.
 - **Session restore.** Columns, stacks, widths, URLs and focus are restored on launch. Tabs
   load lazily, when they first scroll into view.
 
+## Install
+
+Download the installer for your system from
+[Releases](https://github.com/Ilya-legenda/lenta/releases):
+
+| OS | File |
+|----|------|
+| macOS (Apple Silicon / Intel) | `lenta-<version>-arm64.dmg` / `lenta-<version>.dmg` |
+| Linux | `lenta-<version>.AppImage` or `lenta_<version>_amd64.deb` |
+| Windows | `lenta Setup <version>.exe` |
+
+The builds aren't code-signed yet, so the first launch needs one extra step:
+
+- **macOS:** after dragging lenta into Applications, run
+  `xattr -dr com.apple.quarantine /Applications/lenta.app`, or try to open it once and then
+  choose **Open Anyway** in System Settings → Privacy & Security.
+- **Windows:** in the SmartScreen dialog, click **More info → Run anyway**.
+- **Linux (AppImage):** `chmod +x lenta-*.AppImage`, then run it.
+
 ## Getting started
 
 Requires Node.js 23.6 or newer. It runs on macOS, Linux and Windows. Development and testing
@@ -32,6 +51,7 @@ npm run dev        # rebuild and restart on every change
 npm test           # unit tests (node:test, no Electron needed)
 npm run typecheck
 npm run build      # bundle into dist/
+npm run dist       # installers for the current OS in release/
 ```
 
 ## Keybindings

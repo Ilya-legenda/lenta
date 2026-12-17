@@ -166,6 +166,18 @@ Bookmarks, history UI, extensions, sync, downloads UI, multiple windows, setting
    6. session persistence + config
    7. polish, README with GIF placeholder and keybinding table
 
+## Packaging
+
+`electron-builder.yml`: dmg (arm64 + x64), AppImage + deb, NSIS; output in `release/`
+(git-ignored); only `dist/**`, `package.json` and `LICENSE` go into `app.asar` (no runtime
+dependencies). `npm run dist` builds for the current OS. **Unsigned** (`mac.identity: null`):
+macOS gets Electron's ad-hoc linker signature, which runs locally but Gatekeeper blocks
+quarantined downloads — README documents `xattr -dr com.apple.quarantine` / Open Anyway.
+Signing + notarization needs an Apple Developer ID (not set up). The icon is `build/icon.svg`,
+rendered to `build/icon.png` by `npm run icon` (Electron offscreen render; capturePage on a
+hidden transparent window fails with UnknownVizError). `npm audit` moderate findings are all
+inside electron-builder's tooling; production deps are clean.
+
 ## Conventions & gotchas
 
 - Strict TypeScript (`strict`, `noUncheckedIndexedAccess`).
