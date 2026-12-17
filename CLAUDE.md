@@ -150,6 +150,10 @@ Bookmarks, history UI, extensions, sync, downloads UI, multiple windows, setting
 - **Layout focus changes only by keyboard or a user click** (`input-event` mouseDown), never on
   a webContents `focus` event: pages autofocus on load. A page grabbing keyboard focus while
   not layout-focused gets focus handed back to the focused tab.
+- **Visibility toggles can drop keyboard focus** (Chromium/macOS: `setVisible` on any view while
+  others move can leave *no* webContents focused, so Mod keys die). `Strip` re-focuses the
+  layout-focused tab after any frame that toggled visibility, but only if nothing in the
+  window holds focus (never steals from the URL field).
 - **Tabs:** new tab = bundled `renderer/newtab.html` (URL bar shows it as empty) + URL field
   focused. Closing the last tab opens a new-tab page instead of quitting. Popups and
   `target=_blank` open as tabs (never native windows). A tab whose contents get destroyed

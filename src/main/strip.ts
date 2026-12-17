@@ -12,6 +12,20 @@ import { resolveInput } from './url-input.ts';
 
 const NEW_TAB_URL = pathToFileURL(path.join(__dirname, 'renderer', 'newtab.html')).href;
 
+/** Actions that are a single pure layout-engine operation. */
+const LAYOUT_ACTIONS: Partial<Record<Action, (state: LayoutState) => LayoutState>> = {
+  'focus-column-left': layout.focusLeft,
+  'focus-column-right': layout.focusRight,
+  'focus-tab-down': layout.focusDown,
+  'focus-tab-up': layout.focusUp,
+  'move-column-left': layout.moveColumnLeft,
+  'move-column-right': layout.moveColumnRight,
+  'consume-into-column': layout.consumeIntoColumn,
+  'expel-from-column': layout.expelFromColumn,
+  'cycle-width': layout.cycleWidth,
+  'toggle-maximize': layout.toggleMaximize,
+};
+
 interface Tab {
   readonly id: TabId;
   readonly view: WebContentsView;
@@ -112,14 +126,13 @@ export class Strip {
 
   /** Runs `action`; returns false for actions not implemented yet so the key passes through. */
   dispatch(action: Action): boolean {
+    const op = LAYOUT_ACTIONS[action];
+    if (op) {
+      this.#apply(op);
+      return true;
+    }
     const contents = this.#focusedContents();
     switch (action) {
-      case 'focus-column-left':
-        this.#apply(layout.focusLeft);
-        return true;
-      case 'focus-column-right':
-        this.#apply(layout.focusRight);
-        return true;
       case 'new-tab':
         this.openTab();
         return true;
@@ -217,6 +230,7 @@ export class Strip {
     const { width: viewportW } = this.#viewport();
     const visibleColumns = this.#visibleColumns(offset, viewportW);
     let ring: ScreenRect | null = null;
+    let visibilityChanged = false;
 
     for (const rect of this.#layout.tabs) {
       const tab = this.#tabs.get(rect.tabId);
@@ -225,6 +239,7 @@ export class Strip {
       if (visible !== tab.visible) {
         tab.visible = visible;
         tab.view.setVisible(visible);
+        visibilityChanged = true;
       }
       const bounds = { x: Math.round(rect.x - offset), y: rect.y + TOPBAR_HEIGHT, width: rect.width, height: rect.height };
       if (rect.focused) ring = bounds;
@@ -234,7 +249,22 @@ export class Strip {
       }
     }
 
+    // Toggling a view's visibility can drop keyboard focus entirely (Chromium/macOS), even for
+    // an untouched focused view; hand it back to whoever had it.
+    if (visibilityChanged) this.#restoreFocusSoon();
     this.#sendRing(ring);
+  }
+
+  /** If nothing in the window holds keyboard focus any more, give it to the focused tab. */
+  #restoreFocusSoon(): void {
+    setTimeout(() => {
+      if (this.#win.isDestroyed() || !this.#win.isFocused()) return;
+      if (this.#win.webContents.isFocused()) return;
+      for (const tab of this.#tabs.values()) {
+        if (!tab.view.webContents.isDestroyed() && tab.view.webContents.isFocused()) return;
+      }
+      this.#focusWebContents();
+    }, 0);
   }
 
   /** Columns intersecting the viewport, plus one neighbour on each side (pre-warmed). */
