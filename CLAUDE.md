@@ -54,6 +54,17 @@ test/ or *.test.ts next to the layout module.
   The engine computes the *target* offset; animation toward it lives in `main/`.
 - **Minimal-scroll rule:** if the focused column is already fully visible, offset is unchanged;
   otherwise move just enough to bring its left or right edge (plus gap) into view.
+- **Strip coordinates:** x = 0 is the outer gap left of column 0 (column 0 starts at x = gap),
+  so a fresh state with `viewOffset = 0` is already aligned. Screen x = strip x − viewOffset.
+- **Offset commit:** ops don't know the viewport size, so after each op the caller runs
+  `computeLayout` and commits `scrollOffset` back with `setViewOffset` (that's the animation
+  target in `main/`).
+- Column width = `floor((viewportW − gap) · fraction − gap)` (niri's formula: N columns of 1/N
+  exactly fill the viewport with N+1 gaps). Maximized = fraction 1.
+- Consume takes the **top** tab of the right column; expel puts the tab in a new column to the
+  right with the default width; closing a column focuses its right neighbour (left at the end).
+- Purity is enforced twice: `tsconfig.core.json` (no DOM/Node libs, erasable syntax) and
+  `src/core/purity.test.ts` (only relative imports inside `src/core`).
 - Leak test: if the engine needs to know about Electron, URLs, webContents or pixels on a
   display, stop — that belongs in `main/`.
 - Unit-tested with `node:test`: edge focus, minimal scrolling, consume/expel, closing the last
