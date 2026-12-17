@@ -165,6 +165,9 @@ Bookmarks, history UI, extensions, sync, downloads UI, multiple windows, setting
   preload only. Tab views get no preload.
 - macOS needs an application menu with Edit roles (copy/paste/undo/select-all) or Cmd+C/V
   won't work in web content. On Windows/Linux hide the menu bar so Alt doesn't toggle it.
+- **User agent:** `app.userAgentFallback` has the `Electron/x` and `niri-browser/x` tokens
+  stripped (`main/user-agent.ts`) so sites see plain Chrome. Client Hints brands still say
+  "Chromium" (not "Google Chrome").
 - **Permissions are deny-by-default** (`main/permissions.ts`, wired on `session.defaultSession`):
   only `clipboard-sanitized-write` and `fullscreen` are allowed; every denied *request* is
   logged with its origin (checks aren't logged — they're constant). Device (HID/USB/serial)

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { loadConfig, type Config } from './config.ts';
 import { describeDenial, isPermissionAllowed } from './permissions.ts';
 import { loadSession, SessionWriter } from './session.ts';
+import { chromeUserAgent } from './user-agent.ts';
 import { Strip } from './strip.ts';
 
 const BACKGROUND = '#121212';
@@ -15,6 +16,9 @@ if (userDataOverride) app.setPath('userData', userDataOverride);
 // Chromium logs routine network noise (e.g. TLS handshakes aborted by sites or proxies) as
 // ERROR on stderr. Keep only fatal ones; our own warnings go through console and still show.
 app.commandLine.appendSwitch('log-level', '3');
+
+// Look like regular Chrome to sites: drop the "Electron/x" and "niri-browser/x" UA tokens.
+app.userAgentFallback = chromeUserAgent(app.userAgentFallback, app.getName());
 
 function installMenu(): void {
   if (process.platform === 'darwin') {
