@@ -29,7 +29,7 @@ Download the installer for your system from
 |----|------|
 | macOS (Apple Silicon / Intel) | `lenta-<version>-arm64.dmg` / `lenta-<version>.dmg` |
 | Linux | `lenta-<version>.AppImage` or `lenta_<version>_amd64.deb` |
-| Windows | `lenta Setup <version>.exe` |
+| Windows | `lenta-Setup-<version>.exe` |
 
 The builds aren't code-signed yet, so the first launch needs one extra step:
 
