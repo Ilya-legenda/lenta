@@ -171,6 +171,11 @@ Bookmarks, history UI, extensions, sync, downloads UI, multiple windows, setting
   old contents are closed. The `destroyed` handler only removes a tab if the destroyed contents
   are still the tab's current ones. History/page state is lost on discard. Skipped while the
   overview is open (it hides every view).
+- **Crashed tabs:** on `render-process-gone` (not `clean-exit`) the tab records `crashedUrl`
+  and loads bundled `renderer/crashed.html`. URL bar, session and discard all use
+  `crashedUrl`; Mod+Shift+R loads it (not a reload of the crash page). Any real navigation
+  (`did-navigate` to something else) clears it. Listeners use `#currentTab(id, contents)` so
+  events from replaced (discarded) contents are ignored.
 - **User agent:** `app.userAgentFallback` has the `Electron/x` and `niri-browser/x` tokens
   stripped (`main/user-agent.ts`) so sites see plain Chrome. Client Hints brands still say
   "Chromium" (not "Google Chrome").

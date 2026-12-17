@@ -14,6 +14,7 @@ import { SnapshotStore } from './snapshots.ts';
 import { resolveInput } from './url-input.ts';
 
 const NEW_TAB_URL = pathToFileURL(path.join(__dirname, 'renderer', 'newtab.html')).href;
+const CRASHED_URL = pathToFileURL(path.join(__dirname, 'renderer', 'crashed.html')).href;
 
 /** Visible tabs are re-captured this often, so the overview never shows very stale pages. */
 const SNAPSHOT_INTERVAL_MS = 10_000;
@@ -56,6 +57,8 @@ interface Tab {
   savedTitle: string;
   /** When the view was last hidden (for discarding); undefined while visible. */
   hiddenSince: number | undefined;
+  /** Showing the crash page: the URL that crashed (shown, saved, and loaded by Mod+Shift+R). */
+  crashedUrl: string | undefined;
 }
 
 /**
@@ -222,7 +225,12 @@ export class Strip {
       this.#pushShellState();
       this.onSessionChange?.();
     };
-    contents.on('did-navigate', pageChanged);
+    contents.on('did-navigate', (_event, url) => {
+      // Any real navigation (reload of the crashed URL, URL bar, back) leaves the crash state.
+      const tab = this.#currentTab(id, contents);
+      if (tab && url !== CRASHED_URL) tab.crashedUrl = undefined;
+      pageChanged();
+    });
     contents.on('did-navigate-in-page', pageChanged);
     contents.on('did-start-loading', pushShellState);
     contents.on('did-stop-loading', () => {
@@ -231,10 +239,17 @@ export class Strip {
       if (this.#tabs.get(id)?.visible && !this.#overview) void this.#capture(id);
     });
     contents.on('page-title-updated', pageChanged);
+    contents.on('render-process-gone', (_event, details) => {
+      const tab = this.#currentTab(id, contents);
+      if (!tab || details.reason === 'clean-exit' || contents.isDestroyed()) return;
+      tab.crashedUrl ??= this.#tabUrl(tab);
+      load(contents, CRASHED_URL);
+      this.#pushShellState();
+    });
     // Covers contents closed by the page itself (window.close()) or crashing for good. Ignored
     // when the tab has moved on to new contents (discarded and replaced).
     contents.on('destroyed', () => {
-      if (this.#tabs.get(id)?.view.webContents === contents) this.#removeTab(id);
+      if (this.#currentTab(id, contents)) this.#removeTab(id);
     });
     this.attachKeybindings(contents);
 
@@ -248,14 +263,25 @@ export class Strip {
       pendingUrl: lazy?.url,
       savedTitle: lazy?.title ?? '',
       hiddenSince: undefined,
+      crashedUrl: undefined,
     };
     this.#tabs.set(id, tab);
     return tab;
   }
 
-  /** URL to show and save: the pending one for unloaded tabs; '' for the new-tab page. */
+  /** The tab, if `contents` are still its current contents (not replaced by a discard). */
+  #currentTab(id: TabId, contents: WebContents): Tab | undefined {
+    const tab = this.#tabs.get(id);
+    return tab?.view.webContents === contents ? tab : undefined;
+  }
+
+  /**
+   * URL to show and save: the pending one for unloaded tabs, the crashed one on the crash page,
+   * '' for the new-tab page.
+   */
   #tabUrl(tab: Tab): string {
     if (tab.pendingUrl !== undefined) return tab.pendingUrl;
+    if (tab.crashedUrl !== undefined) return tab.crashedUrl;
     const contents = tab.view.webContents;
     const url = contents.isDestroyed() ? '' : contents.getURL();
     return url === NEW_TAB_URL ? '' : url;
@@ -308,9 +334,13 @@ export class Strip {
       case 'forward':
         if (contents?.navigationHistory.canGoForward()) contents.navigationHistory.goForward();
         return true;
-      case 'reload':
-        contents?.reload();
+      case 'reload': {
+        const id = layout.focusedTabId(this.#state);
+        const crashedUrl = id === undefined ? undefined : this.#tabs.get(id)?.crashedUrl;
+        if (contents && crashedUrl !== undefined) load(contents, crashedUrl || NEW_TAB_URL);
+        else contents?.reload();
         return true;
+      }
       default:
         return false;
     }
