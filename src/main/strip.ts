@@ -33,6 +33,16 @@ const LAYOUT_ACTIONS: Partial<Record<Action, (state: LayoutState) => LayoutState
   'toggle-maximize': layout.toggleMaximize,
 };
 
+/** How a tab's view comes to life. */
+interface TabInit {
+  /** Restored but not loaded: stays hidden and loads the first time it becomes visible. */
+  readonly lazy?: { readonly url: string; readonly title: string };
+  /** A popup's contents created by Chromium (keeps `window.opener`), adopted into the view. */
+  readonly adopt?: WebContents;
+}
+
+const TAB_WEB_PREFERENCES = { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: true };
+
 interface Tab {
   readonly id: TabId;
   readonly view: WebContentsView;
@@ -115,7 +125,7 @@ export class Strip {
     const specs: ColumnSpec[] = session.columns.map((column) => ({
       tabs: column.tabs.map((saved) => {
         const id = this.#newId();
-        this.#createTab(id, saved);
+        this.#createTab(id, { lazy: saved });
         return id;
       }),
       focusedTab: column.focusedTab,
@@ -149,18 +159,45 @@ export class Strip {
     return { widthPresets: this.#config.widthPresets, defaultWidthIndex: this.#config.defaultWidthIndex };
   }
 
-  /** Creates and wires a tab's view (not yet in the layout). `lazy` tabs stay hidden and unloaded. */
-  #createTab(id: TabId, lazy?: { url: string; title: string }): Tab {
-    const view = new WebContentsView({
-      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: true },
-    });
+  /**
+   * Opens a page-requested window as a new column. Chromium's contents are adopted as-is, so a
+   * popup keeps `window.opener` (OAuth "Sign in with …" flows postMessage back through it) and
+   * any POST body; a noopener link simply has no opener. Never a native window.
+   */
+  #adoptPopup(contents: WebContents): void {
+    const id = this.#newId();
+    this.#createTab(id, { adopt: contents });
+    this.#state = layout.addTab(this.#state, id);
+    this.#relayout(true);
+    this.#focusWebContents();
+  }
+
+  /** Creates and wires a tab's view (not yet in the layout). */
+  #createTab(id: TabId, init: TabInit = {}): Tab {
+    const { lazy, adopt } = init;
+    const view = new WebContentsView({ webPreferences: TAB_WEB_PREFERENCES, ...(adopt ? { webContents: adopt } : {}) });
     const contents = view.webContents;
 
-    // Popups and target=_blank links open as tabs, never as native windows.
-    contents.setWindowOpenHandler(({ url: popupUrl }) => {
-      this.openTab(popupUrl);
-      return { action: 'deny' };
-    });
+    contents.setWindowOpenHandler(() => ({
+      action: 'allow',
+      // Columns are independent: closing the opener must not close the popup's column.
+      outlivesOpener: true,
+      overrideBrowserWindowOptions: { webPreferences: TAB_WEB_PREFERENCES },
+      createWindow: (options) => {
+        // Electron passes the popup's pre-made contents here (missing from the typings).
+        const popup = (options as { webContents?: WebContents }).webContents;
+        if (popup) {
+          this.#adoptPopup(popup);
+          return popup;
+        }
+        const id = this.#newId();
+        const tab = this.#createTab(id);
+        this.#state = layout.addTab(this.#state, id);
+        this.#relayout(true);
+        this.#focusWebContents();
+        return tab.view.webContents;
+      },
+    }));
     // Only a user click moves layout focus; page-initiated focus (autofocus fields) must not.
     contents.on('input-event', (_event, input) => {
       if (input.type === 'mouseDown') this.#onTabClicked(id);

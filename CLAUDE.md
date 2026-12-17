@@ -181,9 +181,14 @@ Bookmarks, history UI, extensions, sync, downloads UI, multiple windows, setting
   layout-focused tab after any frame that toggled visibility, but only if nothing in the
   window holds focus (never steals from the URL field).
 - **Tabs:** new tab = bundled `renderer/newtab.html` (URL bar shows it as empty) + URL field
-  focused. Closing the last tab opens a new-tab page instead of quitting. Popups and
-  `target=_blank` open as tabs (never native windows). A tab whose contents get destroyed
-  (page `window.close()`) is removed from the layout.
+  focused. Closing the last tab opens a new-tab page instead of quitting. A tab whose contents
+  get destroyed (page `window.close()`) is removed from the layout.
+- **Popups** (`setWindowOpenHandler` → `allow` + `createWindow`): Chromium's pre-made popup
+  contents (`options.webContents`, untyped) are adopted into a new column's
+  `WebContentsView`, so `window.opener`/`postMessage` and POST bodies work — OAuth "Sign in
+  with Google" flows rely on this. noopener links get no opener, as the page asked.
+  `outlivesOpener: true`: closing the opener tab never closes the popup's column. Never a
+  native window.
 - **URL field** (`main/url-input.ts`): scheme → as is; `localhost[:port]` → http; contains a
   space or no dot → search (`config.searchUrl`, `%s`); otherwise https://. While editing, state
   pushes don't overwrite the field; "editing" = `document.hasFocus() && activeElement === field`
