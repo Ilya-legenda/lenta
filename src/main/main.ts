@@ -1,7 +1,17 @@
 import { app, BrowserWindow, Menu } from 'electron';
 import path from 'node:path';
+import { DEFAULT_CONFIG } from './config.ts';
+import { Strip } from './strip.ts';
 
 const BACKGROUND = '#121212';
+
+// Hard-coded until the URL bar lands (step 3) and sessions are restored (step 6).
+const DEMO_URLS = [
+  'https://example.com',
+  'https://en.wikipedia.org/wiki/Tiling_window_manager',
+  'https://github.com/YaLTeR/niri',
+  'https://duckduckgo.com',
+];
 
 function installMenu(): void {
   if (process.platform === 'darwin') {
@@ -30,6 +40,9 @@ function createWindow(): BrowserWindow {
   });
   win.setMenuBarVisibility(false);
   void win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+
+  const strip = new Strip(win, DEFAULT_CONFIG);
+  for (const url of DEMO_URLS) strip.openTab(url);
   return win;
 }
 

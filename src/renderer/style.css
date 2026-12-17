@@ -5,7 +5,6 @@
   --fg: #e6e6e6;
   --muted: #8a8a8a;
   --accent: #7aa2f7;
-  --topbar-height: 40px;
   color-scheme: dark;
 }
 
@@ -53,16 +52,14 @@ body {
   gap: 4px;
 }
 
-#strip {
-  position: relative;
-  height: calc(100% - var(--topbar-height));
+/* Sits in the gap behind the focused tab's view; only its 2px edge shows around the view. */
+#focus-ring {
+  position: fixed;
+  border: var(--ring-width) solid var(--accent);
+  border-radius: 3px;
+  pointer-events: none;
 }
 
-.placeholder {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  margin: 0;
-  color: var(--muted);
+#focus-ring[hidden] {
+  display: none;
 }

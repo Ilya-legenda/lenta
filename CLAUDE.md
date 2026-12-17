@@ -147,3 +147,8 @@ Bookmarks, history UI, extensions, sync, downloads UI, multiple windows, setting
   won't work in web content. On Windows/Linux hide the menu bar so Alt doesn't toggle it.
 - Shell webContents also needs `before-input-event` handling, or bindings die while the URL
   field is focused.
+- **Layout focus changes only by keyboard or a user click** (`input-event` mouseDown), never on
+  a webContents `focus` event: pages autofocus on load. A page grabbing keyboard focus while
+  not layout-focused gets focus handed back to the focused tab.
+- Pure, unit-tested pieces of `main/` (`keybindings.ts`, `animator.ts`) take no Electron imports;
+  the animator gets an injected clock/scheduler.
