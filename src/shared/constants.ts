@@ -15,10 +15,12 @@ export const IPC = {
   findOpen: 'shell:find-open',
   findClose: 'shell:find-close',
   findResult: 'shell:find-result',
+  download: 'shell:download',
   // renderer → main
   navigate: 'shell:navigate',
   cancelEdit: 'shell:cancel-edit',
   overviewPick: 'shell:overview-pick',
   find: 'shell:find',
   findStop: 'shell:find-stop',
+  downloadReveal: 'shell:download-reveal',
 } as const;

@@ -51,6 +51,16 @@ export interface FindResult {
   readonly matches: number;
 }
 
+/** The latest download, for the top bar. */
+export interface DownloadInfo {
+  readonly id: number;
+  /** Name it was saved under in the Downloads folder. */
+  readonly filename: string;
+  readonly state: 'progressing' | 'completed' | 'cancelled' | 'interrupted';
+  /** 0–100, or null when the size is unknown. */
+  readonly percent: number | null;
+}
+
 /** API the preload exposes to the shell renderer as `window.shell`. Grows with each step. */
 export interface ShellApi {
   readonly platform: string;
@@ -73,6 +83,9 @@ export interface ShellApi {
   find(text: string, forward: boolean, newSearch: boolean): void;
   /** User closed the find bar: clear it and give focus back to the page. */
   stopFind(): void;
+  onDownload(listener: (info: DownloadInfo) => void): void;
+  /** Show a finished download in Finder / Explorer / the file manager. */
+  revealDownload(id: number): void;
   /** Load what the user typed into the focused tab. */
   navigate(text: string): void;
   /** User left the URL field (Escape): give keyboard focus back to the focused tab. */

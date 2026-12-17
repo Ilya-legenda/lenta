@@ -123,6 +123,32 @@ findInput.addEventListener('keydown', (event) => {
 });
 
 // ---------------------------------------------------------------------------------------------
+// Downloads: the latest one, with progress; click a finished one to show it in its folder.
+
+const DOWNLOAD_LINGER_MS = 10_000;
+const downloadButton = document.getElementById('download') as HTMLButtonElement;
+let shownDownload: number | undefined;
+let downloadTimer: ReturnType<typeof setTimeout> | undefined;
+
+window.shell.onDownload((info) => {
+  shownDownload = info.id;
+  clearTimeout(downloadTimer);
+  const done = info.state === 'completed';
+  const failed = info.state === 'cancelled' || info.state === 'interrupted';
+  downloadButton.hidden = false;
+  downloadButton.classList.toggle('done', done);
+  downloadButton.classList.toggle('failed', failed);
+  const progress = info.percent === null ? '' : ` ${info.percent}%`;
+  downloadButton.textContent = done ? `✓ ${info.filename}` : failed ? `✗ ${info.filename}` : `↓ ${info.filename}${progress}`;
+  downloadButton.title = done ? 'Show in folder' : failed ? 'Download failed' : 'Downloading to your Downloads folder';
+  if (done || failed) downloadTimer = setTimeout(() => (downloadButton.hidden = true), DOWNLOAD_LINGER_MS);
+});
+
+downloadButton.addEventListener('click', () => {
+  if (shownDownload !== undefined && downloadButton.classList.contains('done')) window.shell.revealDownload(shownDownload);
+});
+
+// ---------------------------------------------------------------------------------------------
 // Minimap: one group of dots per column, one dot per tab.
 
 function renderMinimap(state: ShellState): void {

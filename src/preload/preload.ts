@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/constants.ts';
-import type { FindResult, OverviewPayload, ScreenRect, ShellApi, ShellState } from '../shared/shell-api.ts';
+import type { DownloadInfo, FindResult, OverviewPayload, ScreenRect, ShellApi, ShellState } from '../shared/shell-api.ts';
 
 const api: ShellApi = {
   platform: process.platform,
@@ -36,6 +36,12 @@ const api: ShellApi = {
   },
   stopFind() {
     ipcRenderer.send(IPC.findStop);
+  },
+  onDownload(listener) {
+    ipcRenderer.on(IPC.download, (_event, info: DownloadInfo) => listener(info));
+  },
+  revealDownload(id) {
+    ipcRenderer.send(IPC.downloadReveal, id);
   },
   navigate(text) {
     ipcRenderer.send(IPC.navigate, text);

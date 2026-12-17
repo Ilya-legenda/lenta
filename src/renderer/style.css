@@ -48,6 +48,32 @@ body {
   border-color: var(--accent);
 }
 
+#download {
+  max-width: 240px;
+  padding: 2px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--field-bg);
+  color: var(--fg);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#download[hidden] {
+  display: none;
+}
+
+#download.done {
+  cursor: pointer;
+}
+
+#download.failed {
+  color: var(--muted);
+}
+
 #zoom {
   padding: 2px 8px;
   border-radius: 10px;

@@ -230,6 +230,11 @@ Bookmarks, history UI, extensions, sync, downloads UI, multiple windows, setting
 - **DevTools:** Cmd+Option+I (macOS) / Ctrl+Shift+I or F12 toggle them for the focused tab in
   `mode: 'detach'` (a column is too narrow to dock them) — the only extra native window. A tab
   with DevTools open is never discarded.
+- **Downloads** (`main/downloads.ts` on the session's `will-download`, path logic in
+  `main/download-path.ts`): saved to `app.getPath('downloads')` without a dialog;
+  `safeFilename` drops directories/reserved chars, `uniqueDownloadPath` numbers duplicates and
+  also avoids paths of in-flight downloads. The top bar shows the latest one (progress throttled
+  to 200 ms) and reveals it via `shell.showItemInFolder` on click. Full downloads UI: out of scope.
 - **URL field** (`main/url-input.ts`): scheme → as is; `localhost[:port]` → http; contains a
   space or no dot → search (`config.searchUrl`, `%s`); otherwise https://. While editing, state
   pushes don't overwrite the field; "editing" = `document.hasFocus() && activeElement === field`

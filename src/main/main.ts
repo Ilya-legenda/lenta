@@ -1,7 +1,9 @@
 import { app, BrowserWindow, Menu, session } from 'electron';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { IPC } from '../shared/constants.ts';
 import { loadConfig, type Config } from './config.ts';
+import { Downloads } from './downloads.ts';
 import { carryOverLegacyFiles, LEGACY_APP_NAME } from './legacy.ts';
 import { describeDenial, isPermissionAllowed } from './permissions.ts';
 import { loadSession, SessionWriter } from './session.ts';
@@ -46,7 +48,7 @@ function installPermissionPolicy(): void {
   ses.setDevicePermissionHandler(() => false);
 }
 
-function createWindow(config: Config, dataDir: string): BrowserWindow {
+function createWindow(config: Config, dataDir: string, downloads: Downloads): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -63,6 +65,8 @@ function createWindow(config: Config, dataDir: string): BrowserWindow {
   });
   win.setMenuBarVisibility(false);
   void win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+
+  win.webContents.ipc.on(IPC.downloadReveal, (_event, id: number) => downloads.reveal(id));
 
   const strip = new Strip(win, config);
   const session = loadSession(dataDir);
@@ -91,10 +95,15 @@ app.whenReady().then(() => {
 
   installPermissionPolicy();
   installMenu();
-  createWindow(config, dataDir);
+  const downloads = new Downloads(
+    session.defaultSession,
+    () => app.getPath('downloads'),
+    (info) => BrowserWindow.getAllWindows()[0]?.webContents.send(IPC.download, info),
+  );
+  createWindow(config, dataDir, downloads);
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow(config, dataDir);
+    if (BrowserWindow.getAllWindows().length === 0) createWindow(config, dataDir, downloads);
   });
 });
 

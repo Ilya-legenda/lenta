@@ -65,6 +65,10 @@ so they never clash with `Mod`:
 | `Cmd+=` / `Cmd+-` / `Cmd+0` | Zoom in / out / reset (per site, like Chrome; also Ctrl + mouse wheel) |
 | `Cmd+Option+I` (macOS), `Ctrl+Shift+I` or `F12` | Toggle DevTools for the focused tab, in a separate window |
 
+**Downloads** go straight to your Downloads folder, without a dialog and never overwriting
+(`report (1).pdf`). The top bar shows progress, then the finished file: click it to show it in
+Finder / Explorer.
+
 **Address bar:** `Enter` loads, `Escape` returns to the page. Text without a dot, or with a
 space, goes to the search engine. `localhost:3000` is treated as an address.
 
