@@ -34,8 +34,10 @@ function installMenu(): void {
 function installPermissionPolicy(): void {
   const ses = session.defaultSession;
   ses.setPermissionRequestHandler((_contents, permission, callback, details) => {
-    const allowed = isPermissionAllowed(permission);
-    if (!allowed) console.warn(describeDenial(permission, details.requestingUrl));
+    // For openExternal, Electron hands the link to the OS (mail/phone apps) once granted.
+    const externalURL = 'externalURL' in details ? details.externalURL : undefined;
+    const allowed = isPermissionAllowed(permission, externalURL);
+    if (!allowed) console.warn(describeDenial(permission, details.requestingUrl, externalURL));
     callback(allowed);
   });
   ses.setPermissionCheckHandler((_contents, permission) => isPermissionAllowed(permission));

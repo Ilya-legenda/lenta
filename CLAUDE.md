@@ -180,8 +180,9 @@ Bookmarks, history UI, extensions, sync, downloads UI, multiple windows, setting
   stripped (`main/user-agent.ts`) so sites see plain Chrome. Client Hints brands still say
   "Chromium" (not "Google Chrome").
 - **Permissions are deny-by-default** (`main/permissions.ts`, wired on `session.defaultSession`):
-  only `clipboard-sanitized-write` and `fullscreen` are allowed; every denied *request* is
-  logged with its origin (checks aren't logged — they're constant). Device (HID/USB/serial)
+  only `clipboard-sanitized-write` and `fullscreen` are allowed, plus `openExternal` (handing a
+  link to the OS) for `mailto:` / `tel:` only; every denied *request* is logged with its origin
+  and, for external links, only the scheme (checks aren't logged — they're constant). Device (HID/USB/serial)
   access is denied too. A per-site prompt in the top bar is planned.
 - Chromium logging is set to fatal-only (`--log-level=3`): routine network noise (aborted TLS
   handshakes) otherwise floods stderr. Our own `console.warn`s are unaffected.
