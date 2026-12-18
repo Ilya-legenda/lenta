@@ -164,6 +164,12 @@ atomic temp+rename) on layout changes and navigations, and flushed synchronously
 URL/title come from the session. Built via the engine's pure `restoreLayout` (drops empty
 columns, clamps indices). Only http(s)/file/about/data URLs are restored.
 
+**History (session v2):** each tab may carry `history { entries: [{url,title}], index }` —
+URLs and titles only (no Chromium `pageState`), trimmed by `trimHistory` to 50 entries around
+the shown one (≤ 10 forward). `#tabHistory` reads `navigationHistory` (new-tab page as `''`,
+crash page left out); lazily restored and discarded tabs come back through
+`navigationHistory.restore()`. v1 files still parse; entries with unsafe URLs are dropped (the
+whole history if the shown entry is unsafe).
 ## Out of scope (for now)
 
 Bookmarks, history UI, extensions, sync, downloads UI, multiple windows, settings UI.
@@ -216,7 +222,7 @@ inside electron-builder's tooling; production deps are clean.
   into (keyDown/char `input-event`) within `TYPING_GRACE_MS` = 30 min — gets its view
   replaced by a fresh lazy one (same id, URL, title, snapshot) via the `pendingUrl` path; the
   old contents are closed. The `destroyed` handler only removes a tab if the destroyed contents
-  are still the tab's current ones. History/page state is lost on discard. Skipped while the
+  are still the tab's current ones. Back/forward history survives (via `#savedTab`); page state (scroll, forms) is lost. Skipped while the
   overview is open (it hides every view).
 - **Single instance per profile** (`app.requestSingleInstanceLock()` in `main.ts`, after the
   userData override): a second launch focuses the running window and quits — two instances

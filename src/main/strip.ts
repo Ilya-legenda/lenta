@@ -12,7 +12,7 @@ import { CRASHED_URL, NEW_TAB_URL } from './pages.ts';
 import { describeKeys, originOf, type SiteKey } from './permissions.ts';
 import type { SitePermissions } from './site-permissions.ts';
 import { matchAction, type Action } from './keybindings.ts';
-import type { Session, SessionColumn } from './session.ts';
+import { trimHistory, type Session, type SessionColumn, type SessionTab, type TabHistory } from './session.ts';
 import { SnapshotStore } from './snapshots.ts';
 import { resolveInput } from './url-input.ts';
 import { nextZoom } from './zoom.ts';
@@ -43,7 +43,7 @@ const LAYOUT_ACTIONS: Partial<Record<Action, (state: LayoutState) => LayoutState
 /** How a tab's view comes to life. */
 interface TabInit {
   /** Restored but not loaded: stays hidden and loads the first time it becomes visible. */
-  readonly lazy?: { readonly url: string; readonly title: string };
+  readonly lazy?: SessionTab;
   /** A popup's contents created by Chromium (keeps `window.opener`), adopted into the view. */
   readonly adopt?: WebContents;
 }
@@ -65,6 +65,8 @@ interface Tab {
   visible: boolean;
   /** Restored but not loaded yet: loaded the first time the view becomes visible ('' = new tab). */
   pendingUrl: string | undefined;
+  /** With `pendingUrl`: the back/forward list to restore instead of a plain load. */
+  pendingHistory: TabHistory | undefined;
   /** Title from the saved session, shown until the page loads. */
   savedTitle: string;
   /** When the view was last hidden (for discarding); undefined while visible. */
@@ -198,13 +200,13 @@ export class Strip {
     const columns: SessionColumn[] = this.#state.columns.map((column) => ({
       tabs: column.tabs.map((id) => {
         const tab = this.#tabs.get(id);
-        return tab ? { url: this.#tabUrl(tab), title: this.#tabTitle(tab) } : { url: '', title: '' };
+        return tab ? this.#savedTab(tab) : { url: '', title: '' };
       }),
       focusedTab: column.focusedTab,
       width: this.#state.widthPresets[column.widthIndex] ?? 0.5,
       maximized: column.maximized,
     }));
-    return { version: 1, focusedColumn: this.#state.focusedColumn, columns };
+    return { version: 2, focusedColumn: this.#state.focusedColumn, columns };
   }
 
   #newId(): TabId {
@@ -328,6 +330,7 @@ export class Strip {
       bounds: undefined,
       visible: !lazy,
       pendingUrl: lazy?.url,
+      pendingHistory: lazy?.history,
       savedTitle: lazy?.title ?? '',
       hiddenSince: undefined,
       crashedUrl: undefined,
@@ -337,6 +340,29 @@ export class Strip {
     };
     this.#tabs.set(id, tab);
     return tab;
+  }
+
+  /** What the session (and a discard or a reopen) keeps of a tab: URL, title, back/forward. */
+  #savedTab(tab: Tab): SessionTab {
+    const history = this.#tabHistory(tab);
+    return { url: this.#tabUrl(tab), title: this.#tabTitle(tab), ...(history ? { history } : {}) };
+  }
+
+  /** The tab's back/forward list (lenta's own pages as '' or left out), trimmed for saving. */
+  #tabHistory(tab: Tab): TabHistory | undefined {
+    if (tab.pendingUrl !== undefined) return tab.pendingHistory;
+    const contents = tab.view.webContents;
+    if (contents.isDestroyed()) return undefined;
+    const all = contents.navigationHistory.getAllEntries();
+    const active = contents.navigationHistory.getActiveIndex();
+    const entries: { url: string; title: string }[] = [];
+    let index = -1;
+    all.forEach((entry, i) => {
+      if (entry.url === CRASHED_URL) return;
+      if (i === active) index = entries.length;
+      entries.push({ url: entry.url === NEW_TAB_URL ? '' : entry.url, title: entry.title });
+    });
+    return index === -1 ? undefined : trimHistory(entries, index);
   }
 
   /** The tab, if `contents` are still its current contents (not replaced by a discard). */
@@ -551,7 +577,7 @@ export class Strip {
    */
   #discard(tab: Tab): void {
     this.#cancelPrompts(tab);
-    const lazy = { url: this.#tabUrl(tab), title: this.#tabTitle(tab) };
+    const lazy = this.#savedTab(tab);
     this.#createTab(tab.id, { lazy }); // replaces the map entry before the old contents die
     this.#win.contentView.removeChildView(tab.view);
     if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
@@ -805,8 +831,10 @@ export class Strip {
         tab.hiddenSince = visible ? undefined : Date.now();
         visibilityChanged = true;
         if (visible && tab.pendingUrl !== undefined) {
-          load(tab.view.webContents, tab.pendingUrl || NEW_TAB_URL);
+          if (tab.pendingHistory) restoreHistory(tab.view.webContents, tab.pendingHistory);
+          else load(tab.view.webContents, tab.pendingUrl || NEW_TAB_URL);
           tab.pendingUrl = undefined;
+          tab.pendingHistory = undefined;
         }
       }
       const bounds = { x: Math.round(rect.x - offset), y: rect.y + this.#topInset(), width: rect.width, height: rect.height };
@@ -919,6 +947,14 @@ function displaySite(origin: string): string {
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Rebuilds a tab's back/forward list and loads its shown entry; falls back to a plain load. */
+function restoreHistory(contents: WebContents, history: TabHistory): void {
+  const entries = history.entries.map((entry) => ({ url: entry.url || NEW_TAB_URL, title: entry.title }));
+  contents.navigationHistory.restore({ entries, index: history.index }).catch(() => {
+    load(contents, entries[history.index]?.url ?? NEW_TAB_URL);
+  });
 }
 
 /** loadURL rejects on aborted/failed navigations; Chromium already shows its error page. */

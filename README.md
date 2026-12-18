@@ -17,7 +17,7 @@ keyboard.
   with a short ease-out animation (niri's default behavior).
 - **Widths.** Columns are 1/3, 1/2 or 2/3 of the window, or maximized to full width.
 - **Overview.** Zoom out to see the whole strip, pick a tab, and zoom back in on it.
-- **Session restore.** Columns, stacks, widths, URLs and focus are restored on launch. Tabs
+- **Session restore.** Columns, stacks, widths, URLs, back/forward history and focus are restored on launch. Tabs
   load lazily, when they first scroll into view.
 
 ## Install

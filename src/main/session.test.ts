@@ -3,17 +3,28 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { loadSession, parseSession, SESSION_FILE, SessionWriter, type Session } from './session.ts';
+import { loadSession, MAX_HISTORY, parseSession, SESSION_FILE, SessionWriter, trimHistory, type Session } from './session.ts';
 
 const SESSION: Session = {
-  version: 1,
+  version: 2,
   focusedColumn: 1,
   columns: [
     { tabs: [{ url: 'https://example.com/', title: 'Example' }], focusedTab: 0, width: 0.5, maximized: false },
     {
       tabs: [
         { url: '', title: 'New tab' },
-        { url: 'https://github.com/YaLTeR/niri', title: 'niri' },
+        {
+          url: 'https://github.com/YaLTeR/niri',
+          title: 'niri',
+          history: {
+            entries: [
+              { url: '', title: 'New tab' },
+              { url: 'https://github.com/YaLTeR/niri', title: 'niri' },
+              { url: 'https://github.com/YaLTeR/niri/wiki', title: 'Wiki' },
+            ],
+            index: 1,
+          },
+        },
       ],
       focusedTab: 1,
       width: 2 / 3,
@@ -32,7 +43,7 @@ describe('parseSession', () => {
   });
 
   it('rejects unusable input', () => {
-    for (const bad of [null, [], {}, { version: 2, columns: [] }, { version: 1, columns: 'x' }, { version: 1, columns: [] }]) {
+    for (const bad of [null, [], {}, { version: 3, columns: [{ tabs: [{ url: '' }] }] }, { version: 1, columns: 'x' }, { version: 2, columns: [] }]) {
       assert.equal(parseSession(bad), undefined, JSON.stringify(bad));
     }
   });
@@ -47,10 +58,74 @@ describe('parseSession', () => {
       ],
     });
     assert.deepEqual(session, {
-      version: 1,
+      version: 2,
       focusedColumn: 0,
       columns: [{ tabs: [{ url: 'https://a.example/', title: '' }], focusedTab: 0, width: 0.5, maximized: false }],
     });
+  });
+});
+
+describe('session history', () => {
+  it('reads a version 1 file (no history) as version 2', () => {
+    const v1 = { version: 1, focusedColumn: 0, columns: [{ tabs: [{ url: 'https://a.example/', title: 'A' }], focusedTab: 0, width: 0.5, maximized: false }] };
+    assert.deepEqual(parseSession(v1), { ...v1, version: 2 });
+  });
+
+  it('drops unsafe entries but keeps the history around the shown one', () => {
+    const session = parseSession({
+      version: 2,
+      columns: [
+        {
+          tabs: [
+            {
+              url: 'https://b.example/',
+              history: {
+                entries: [{ url: 'https://a.example/', title: 'A' }, { url: 'javascript:alert(1)' }, { url: 'https://b.example/', title: 'B' }],
+                index: 2,
+              },
+            },
+          ],
+        },
+      ],
+    });
+    assert.deepEqual(session?.columns[0]?.tabs[0]?.history, {
+      entries: [
+        { url: 'https://a.example/', title: 'A' },
+        { url: 'https://b.example/', title: 'B' },
+      ],
+      index: 1,
+    });
+  });
+
+  it('drops the whole history when the shown entry is unusable', () => {
+    const session = parseSession({
+      version: 2,
+      columns: [{ tabs: [{ url: 'https://a.example/', history: { entries: [{ url: 'https://a.example/' }, { url: 'file:///x' }, { url: 'chrome://settings' }], index: 2 } }] }],
+    });
+    assert.equal(session?.columns[0]?.tabs[0]?.history, undefined);
+  });
+});
+
+describe('trimHistory', () => {
+  const entries = (n: number) => Array.from({ length: n }, (_, i) => ({ url: `https://e.example/${i}`, title: String(i) }));
+
+  it('keeps short histories whole and drops single entries', () => {
+    assert.deepEqual(trimHistory(entries(3), 1), { entries: entries(3), index: 1 });
+    assert.equal(trimHistory(entries(1), 0), undefined);
+    assert.equal(trimHistory(entries(3), 5), undefined);
+  });
+
+  it('keeps the shown entry, mostly back history, and at most MAX_HISTORY entries', () => {
+    const trimmed = trimHistory(entries(200), 150)!;
+    assert.equal(trimmed.entries.length, MAX_HISTORY);
+    assert.equal(trimmed.entries[trimmed.index]!.url, 'https://e.example/150');
+    assert.equal(trimmed.entries.length - 1 - trimmed.index, 10, 'ten forward entries');
+  });
+
+  it('uses the whole budget for back history at the end of the list', () => {
+    const trimmed = trimHistory(entries(80), 79)!;
+    assert.equal(trimmed.index, MAX_HISTORY - 1);
+    assert.equal(trimmed.entries[0]!.url, 'https://e.example/30');
   });
 });
 

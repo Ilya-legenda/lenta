@@ -3,13 +3,33 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 export const SESSION_FILE = 'session.json';
-const VERSION = 1;
+/** v2 added per-tab back/forward history; v1 files are still read. */
+const VERSION = 2;
+
+/** Back/forward entries kept per tab: enough to be useful, small enough for a readable file. */
+export const MAX_HISTORY = 50;
+/** Of those, at most this many are forward entries (the rest is back history). */
+const MAX_FORWARD = 10;
+
+export interface HistoryEntry {
+  /** Empty string = new-tab page. */
+  readonly url: string;
+  readonly title: string;
+}
+
+/** A tab's back/forward list; `index` is the entry being shown. */
+export interface TabHistory {
+  readonly entries: readonly HistoryEntry[];
+  readonly index: number;
+}
 
 export interface SessionTab {
   /** Empty string = new-tab page. */
   readonly url: string;
   /** Last known title; shown before a lazily restored tab has loaded. */
   readonly title: string;
+  /** Back/forward history (URLs and titles only), when the tab has more than one entry. */
+  readonly history?: TabHistory;
 }
 
 export interface SessionColumn {
@@ -26,17 +46,43 @@ export interface Session {
   readonly columns: readonly SessionColumn[];
 }
 
+/**
+ * Keeps at most `max` entries around `index`: up to MAX_FORWARD forward entries, the rest back
+ * history (what "back" needs most). Returns undefined when there's no history worth keeping.
+ */
+export function trimHistory(entries: readonly HistoryEntry[], index: number, max: number = MAX_HISTORY): TabHistory | undefined {
+  if (entries.length <= 1 || !Number.isInteger(index) || index < 0 || index >= entries.length) return undefined;
+  const forward = Math.min(entries.length - 1 - index, MAX_FORWARD, max - 1);
+  const start = Math.max(0, index - (max - 1 - forward));
+  const end = Math.min(entries.length, start + max);
+  return { entries: entries.slice(start, end), index: index - start };
+}
+
+/** Validates a saved history: bad entries are dropped; if the shown one is bad, all of it is. */
+function parseHistory(raw: unknown): TabHistory | undefined {
+  if (!isRecord(raw) || !Array.isArray(raw['entries'])) return undefined;
+  const index = integer(raw['index']);
+  const entries: HistoryEntry[] = [];
+  let shown = -1;
+  raw['entries'].forEach((entry, i) => {
+    if (!isRecord(entry) || typeof entry['url'] !== 'string' || !isLoadableUrl(entry['url'])) return;
+    if (i === index) shown = entries.length;
+    entries.push({ url: entry['url'], title: typeof entry['title'] === 'string' ? entry['title'] : '' });
+  });
+  return shown === -1 ? undefined : trimHistory(entries, shown);
+}
+
 /** Validates a parsed session.json; returns undefined if it is unusable. Bad tabs are dropped. */
 export function parseSession(raw: unknown): Session | undefined {
-  if (!isRecord(raw) || raw['version'] !== VERSION || !Array.isArray(raw['columns'])) return undefined;
+  if (!isRecord(raw) || (raw['version'] !== 1 && raw['version'] !== VERSION) || !Array.isArray(raw['columns'])) return undefined;
   const columns: SessionColumn[] = [];
   for (const col of raw['columns']) {
     if (!isRecord(col) || !Array.isArray(col['tabs'])) continue;
-    const tabs = col['tabs'].flatMap((tab): SessionTab[] =>
-      isRecord(tab) && typeof tab['url'] === 'string' && isLoadableUrl(tab['url'])
-        ? [{ url: tab['url'], title: typeof tab['title'] === 'string' ? tab['title'] : '' }]
-        : [],
-    );
+    const tabs = col['tabs'].flatMap((tab): SessionTab[] => {
+      if (!isRecord(tab) || typeof tab['url'] !== 'string' || !isLoadableUrl(tab['url'])) return [];
+      const history = parseHistory(tab['history']);
+      return [{ url: tab['url'], title: typeof tab['title'] === 'string' ? tab['title'] : '', ...(history ? { history } : {}) }];
+    });
     if (tabs.length === 0) continue;
     columns.push({
       tabs,
