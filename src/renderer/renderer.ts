@@ -186,6 +186,9 @@ window.shell.onBar((next) => {
       barButton('Block', 'block'),
       barButton('×', 'dismiss', 'dismiss'),
     );
+  } else if (next.kind === 'config-error') {
+    barText.textContent = `${next.message} — keeping the previous settings`;
+    barActions.replaceChildren(barButton('×', 'dismiss', 'dismiss'));
   } else {
     barText.textContent = "Google doesn't allow signing in to lenta yet. Open in your default browser?";
     barActions.replaceChildren(barButton('Open in default browser', 'open', 'primary'), barButton('×', 'dismiss', 'dismiss'));

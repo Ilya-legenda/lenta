@@ -20,6 +20,9 @@ import { nextZoom } from './zoom.ts';
 const NEW_TAB_URL = pathToFileURL(path.join(__dirname, 'renderer', 'newtab.html')).href;
 const CRASHED_URL = pathToFileURL(path.join(__dirname, 'renderer', 'crashed.html')).href;
 
+/** How long a config.kdl reload error stays in the bar. */
+const CONFIG_ERROR_MS = 8_000;
+
 /** Visible tabs are re-captured this often, so the overview never shows very stale pages. */
 const SNAPSHOT_INTERVAL_MS = 10_000;
 /** Opening the overview waits at most this long for fresh captures of on-screen tabs. */
@@ -92,7 +95,7 @@ interface PendingPrompt {
  */
 export class Strip {
   readonly #win: BrowserWindow;
-  readonly #config: Config;
+  #config: Config;
   readonly #tabs = new Map<TabId, Tab>();
   readonly #animator: Animator;
   #state: LayoutState;
@@ -104,7 +107,10 @@ export class Strip {
   /** Tabs whose column intersects the viewport (not counting pre-warmed neighbours). */
   #inViewport = new Set<TabId>();
   readonly #snapshotTimer: ReturnType<typeof setInterval>;
-  readonly #discardTimer: ReturnType<typeof setInterval> | undefined;
+  #discardTimer: ReturnType<typeof setInterval> | undefined;
+  /** A config.kdl that failed to reload; shown in the bar for a few seconds. */
+  #configError: { readonly id: number; readonly message: string } | undefined;
+  #configErrorTimer: ReturnType<typeof setTimeout> | undefined;
   /** While true, every view is hidden and the shell draws the overview from snapshots. */
   #overview = false;
   /** Tab the find bar is searching; undefined while find is closed. */
@@ -152,10 +158,7 @@ export class Strip {
       this.#focusWebContents();
     });
     this.#snapshotTimer = setInterval(() => this.#captureVisible(), SNAPSHOT_INTERVAL_MS);
-    const discardAfterMs = config.discardAfterMinutes * 60_000;
-    if (discardAfterMs > 0) {
-      this.#discardTimer = setInterval(() => this.#discardStale(discardAfterMs), discardCheckIntervalMs(discardAfterMs));
-    }
+    this.#startDiscardTimer();
     win.on('resize', () => this.#relayout(false));
     win.on('closed', () => this.#dispose());
   }
@@ -665,7 +668,57 @@ export class Strip {
     else if (tab.notice?.url !== target) tab.notice = { id: this.#nextBarId++, url: target };
   }
 
+  /**
+   * Applies a reloaded config without a restart (like niri): Mod and search take effect on the
+   * next key / navigation, gaps and widths relayout now (columns keep their nearest width),
+   * animation and discarding use the new values from here on.
+   */
+  applyConfig(config: Config): void {
+    const previous = this.#config;
+    this.#config = config;
+    this.#clearConfigError();
+    this.#animator.setDuration(config.animationMs);
+    if (
+      previous.defaultWidthIndex !== config.defaultWidthIndex ||
+      previous.widthPresets.length !== config.widthPresets.length ||
+      previous.widthPresets.some((p, i) => p !== config.widthPresets[i])
+    ) {
+      this.#state = layout.setWidthPresets(this.#state, this.#layoutOptions());
+    }
+    if (previous.discardAfterMinutes !== config.discardAfterMinutes) this.#startDiscardTimer();
+    this.#relayout(false);
+  }
+
+  /** A reload failed: say why for a few seconds; the current config stays as it is. */
+  showConfigError(message: string): void {
+    clearTimeout(this.#configErrorTimer);
+    this.#configError = { id: this.#nextBarId++, message };
+    this.#configErrorTimer = setTimeout(() => this.#clearConfigError(), CONFIG_ERROR_MS);
+    this.#pushShellState();
+  }
+
+  #clearConfigError(): void {
+    clearTimeout(this.#configErrorTimer);
+    if (this.#configError === undefined) return;
+    this.#configError = undefined;
+    this.#pushShellState();
+  }
+
+  #startDiscardTimer(): void {
+    clearInterval(this.#discardTimer);
+    clearTimeout(this.#configErrorTimer);
+    this.#discardTimer = undefined;
+    const discardAfterMs = this.#config.discardAfterMinutes * 60_000;
+    if (discardAfterMs > 0) {
+      this.#discardTimer = setInterval(() => this.#discardStale(discardAfterMs), discardCheckIntervalMs(discardAfterMs));
+    }
+  }
+
   #answerNotice(id: number, choice: NoticeChoice): void {
+    if (this.#configError?.id === id) {
+      this.#clearConfigError();
+      return;
+    }
     const tab = [...this.#tabs.values()].find((t) => t.notice?.id === id);
     if (!tab?.notice) return;
     const { url } = tab.notice;
@@ -677,8 +730,8 @@ export class Strip {
   }
 
   /**
-   * Shows the focused tab's oldest permission question, else its sign-in notice, else nothing,
-   * and makes room for the bar.
+   * Shows the focused tab's oldest permission question, else a config reload error, else the
+   * tab's sign-in notice, else nothing, and makes room for the bar.
    */
   #syncBar(): void {
     const id = layout.focusedTabId(this.#state);
@@ -686,6 +739,7 @@ export class Strip {
     const prompt = tab?.prompts[0];
     let bar: Bar | null = null;
     if (prompt) bar = { kind: 'permission', id: prompt.id, site: displaySite(prompt.origin), request: describeKeys(prompt.keys) };
+    else if (this.#configError && !this.#overview) bar = { kind: 'config-error', ...this.#configError };
     else if (tab?.notice) bar = { kind: 'signin-elsewhere', id: tab.notice.id };
     if (bar?.id === this.#shownBarId) return;
     const hadBar = this.#shownBarId !== undefined;

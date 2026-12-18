@@ -200,6 +200,26 @@ export function toggleMaximize(state: LayoutState): LayoutState {
   return { ...state, columns: replaceAt(state.columns, state.focusedColumn, { ...col, maximized: !col.maximized }) };
 }
 
+/**
+ * Replaces the width presets (e.g. after a config change). Each column keeps the width closest
+ * to the one it had, by fraction; maximized stays maximized. Validated like `createLayout`.
+ */
+export function setWidthPresets(state: LayoutState, options: LayoutOptions): LayoutState {
+  const next = createLayout(options);
+  const nearest = (fraction: number): number => {
+    let best = 0;
+    next.widthPresets.forEach((p, i) => {
+      if (Math.abs(p - fraction) < Math.abs(next.widthPresets[best]! - fraction)) best = i;
+    });
+    return best;
+  };
+  const columns = state.columns.map((column) => {
+    const widthIndex = nearest(state.widthPresets[column.widthIndex] ?? next.widthPresets[next.defaultWidthIndex]!);
+    return widthIndex === column.widthIndex ? column : { ...column, widthIndex };
+  });
+  return { ...state, columns, widthPresets: next.widthPresets, defaultWidthIndex: next.defaultWidthIndex };
+}
+
 // ---------------------------------------------------------------------------------------------
 // View
 

@@ -1,9 +1,9 @@
 import { app, BrowserWindow, ipcMain, Menu, session, type WebContents } from 'electron';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, watch } from 'node:fs';
 import path from 'node:path';
 import { IPC } from '../shared/constants.ts';
 import type { Config } from './config.ts';
-import { loadConfig } from './config-file.ts';
+import { loadConfig, readConfigFile, reloadErrorMessage } from './config-file.ts';
 import { Downloads } from './downloads.ts';
 import { carryOverLegacyFiles, LEGACY_APP_NAME } from './legacy.ts';
 import { canPrompt, classifyCheck, classifyRequest, describeDenial, originOf, queryNameToKey, reportedState, type SiteKey } from './permissions.ts';
@@ -83,6 +83,23 @@ function installPermissionPolicy(sites: SitePermissions, ask: AskPermission): vo
   ses.setDevicePermissionHandler(() => false);
 }
 
+/**
+ * Calls `onChange` (debounced) whenever `file` is saved. Watches the folder, not the file: many
+ * editors save by writing a new file and renaming it over the old one.
+ */
+function watchFile(file: string, onChange: () => void): void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    watch(path.dirname(file), (_event, name) => {
+      if (name !== path.basename(file)) return;
+      clearTimeout(timer);
+      timer = setTimeout(onChange, 250);
+    });
+  } catch (error) {
+    console.warn(`lenta: can't watch ${file} for changes (${String(error)}); restart to apply edits`);
+  }
+}
+
 /** The window's strip, once created: permission questions are routed to it. */
 let strip: Strip | undefined;
 
@@ -129,8 +146,9 @@ app.whenReady().then(() => {
     const copied = carryOverLegacyFiles(path.join(app.getPath('appData'), LEGACY_APP_NAME), dataDir);
     if (copied.length > 0) console.warn(`lenta: carried over ${copied.join(', ')} from the old "${LEGACY_APP_NAME}" folder`);
   }
-  const { config, warnings } = loadConfig(dataDir);
-  for (const warning of warnings) console.warn(`lenta config: ${warning}`);
+  const loaded = loadConfig(dataDir);
+  let config = loaded.config;
+  for (const warning of loaded.warnings) console.warn(`lenta config: ${warning}`);
 
   const sitePermissions = new SitePermissions(dataDir);
   installPermissionPolicy(sitePermissions, (contents, origin, keys) => strip?.askPermission(contents, origin, keys) ?? Promise.resolve(false));
@@ -141,6 +159,19 @@ app.whenReady().then(() => {
     (info) => BrowserWindow.getAllWindows()[0]?.webContents.send(IPC.download, info),
   );
   createWindow(config, dataDir, downloads, sitePermissions);
+
+  // Live reload, like niri: a valid save applies at once; a broken one keeps the current config
+  // and says why in the bar.
+  watchFile(loaded.file, () => {
+    const result = readConfigFile(loaded.file);
+    for (const warning of result.warnings) console.warn(`lenta config: ${warning}`);
+    if (result.errors.length > 0) {
+      strip?.showConfigError(reloadErrorMessage(result.errors[0]!));
+      return;
+    }
+    config = result.config;
+    strip?.applyConfig(config);
+  });
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow(config, dataDir, downloads, sitePermissions);

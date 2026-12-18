@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_CONFIG, parseConfig, type ConfigResult } from './config.ts';
-import { parseConfigKdl, renderConfigKdl } from './config-kdl.ts';
+import { parseConfigKdl, renderConfigKdl, type KdlConfigResult } from './config-kdl.ts';
 
 export const CONFIG_FILE = 'config.kdl';
 /** The JSON config of lenta ≤ 0.1.1, converted once to config.kdl and kept as `.bak`. */
@@ -50,11 +50,22 @@ export function loadConfig(dir: string): LoadedConfig {
   return { file, ...result };
 }
 
-/** Reads and validates an existing config.kdl. */
-export function readConfigFile(file: string): ConfigResult {
+/** Reads and validates an existing config.kdl (also on every live reload). */
+export function readConfigFile(file: string): KdlConfigResult {
   try {
     return parseConfigKdl(readFileSync(file, 'utf8'));
   } catch (error) {
-    return { config: DEFAULT_CONFIG, warnings: [`could not read ${file}: ${String(error)}; using defaults`] };
+    const errors = [`could not read ${path.basename(file)}: ${String(error)}`];
+    return { config: DEFAULT_CONFIG, warnings: errors, errors };
   }
+}
+
+/**
+ * Phrases a config error for the reload bar, where the previous settings stay in effect (so the
+ * startup wording "…; using default(s)" would be wrong): "config.kdl: layout.gaps: expected …",
+ * "config.kdl is not valid KDL (line 2, column 1: …)".
+ */
+export function reloadErrorMessage(error: string): string {
+  const message = error.replace(/; using defaults?$/, '');
+  return message.startsWith('config.kdl ') ? message : `${CONFIG_FILE}: ${message}`;
 }

@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DEFAULT_CONFIG } from './config.ts';
-import { CONFIG_FILE, LEGACY_JSON_FILE, loadConfig } from './config-file.ts';
+import { CONFIG_FILE, LEGACY_JSON_FILE, loadConfig, reloadErrorMessage } from './config-file.ts';
 
 function tempDir(): string {
   return mkdtempSync(path.join(tmpdir(), 'lenta-config-'));
@@ -58,5 +58,13 @@ describe('loadConfig', () => {
     assert.equal(config.gap, DEFAULT_CONFIG.gap);
     assert.match(warnings[0]!, /^layout\.gaps: expected/);
     assert.equal(readFileSync(file, 'utf8'), 'layout { gaps "wide"; }\n');
+  });
+});
+
+describe('reloadErrorMessage', () => {
+  it('drops the startup fallback wording and names the file once', () => {
+    assert.equal(reloadErrorMessage('layout.gaps: expected an integer in [0, 64], got "wide"; using default'), 'config.kdl: layout.gaps: expected an integer in [0, 64], got "wide"');
+    assert.equal(reloadErrorMessage('config.kdl is not valid KDL (line 2, column 1: Unexpected end); using defaults'), 'config.kdl is not valid KDL (line 2, column 1: Unexpected end)');
+    assert.equal(reloadErrorMessage('could not read config.kdl: ENOENT'), 'config.kdl: could not read config.kdl: ENOENT');
   });
 });

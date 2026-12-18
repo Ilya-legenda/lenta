@@ -142,7 +142,12 @@ tabs {
 | `search-url` | Search engine URL; `%s` is replaced by the query |
 | `tabs.discard-after-minutes` | Unload tabs hidden this long to save memory; they reload when shown again (0 = never). The focused tab, tabs playing audio and tabs you typed into in the last 30 minutes are never unloaded |
 
-If a setting is invalid, only that setting falls back to its default, and a warning names it
+**Changes apply as soon as you save the file**, like in niri: gaps and widths relayout at once
+(columns keep their nearest width), the new `mod-key` works on the next key press. If the saved
+file has an error, lenta keeps the previous settings and says what's wrong in a bar for a few
+seconds.
+
+At startup, if a setting is invalid, only that setting falls back to its default, and a warning names it
 (`layout.gaps: expected …`). Unknown settings are ignored with a warning; a syntax error is
 reported with its line and column, and the defaults are used until it's fixed. An existing
 `config.json` from lenta 0.1.x is converted to `config.kdl` once (kept as `config.json.bak`).

@@ -85,7 +85,9 @@ export type Bar =
       readonly request: string;
     }
   /** Google refused to sign in here: offer to continue in the default browser. */
-  | { readonly kind: 'signin-elsewhere'; readonly id: number };
+  | { readonly kind: 'signin-elsewhere'; readonly id: number }
+  /** A saved config.kdl couldn't be applied; the previous config stays in effect. */
+  | { readonly kind: 'config-error'; readonly id: number; readonly message: string };
 
 /** open = continue in the default browser; dismiss = hide the notice. */
 export type NoticeChoice = 'open' | 'dismiss';

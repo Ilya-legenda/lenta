@@ -32,6 +32,7 @@ export interface AnimatorOptions {
 export class Animator {
   readonly #options: AnimatorOptions;
   readonly #scheduler: Scheduler;
+  #durationMs: number;
   #value: number;
   #from: number;
   #to: number;
@@ -41,6 +42,7 @@ export class Animator {
   constructor(options: AnimatorOptions) {
     this.#options = options;
     this.#scheduler = options.scheduler ?? realScheduler;
+    this.#durationMs = options.durationMs;
     this.#value = this.#from = this.#to = options.initial;
   }
 
@@ -58,7 +60,7 @@ export class Animator {
 
   animateTo(target: number): void {
     if (target === this.#to) return;
-    if (this.#options.durationMs <= 0 || target === this.#value) {
+    if (this.#durationMs <= 0 || target === this.#value) {
       this.jumpTo(target);
       return;
     }
@@ -66,6 +68,11 @@ export class Animator {
     this.#to = target;
     this.#start = this.#scheduler.now();
     if (!this.running) this.#schedule();
+  }
+
+  /** Changes the duration for animations started from now on (config reload). */
+  setDuration(durationMs: number): void {
+    this.#durationMs = durationMs;
   }
 
   jumpTo(target: number): void {
@@ -80,7 +87,7 @@ export class Animator {
 
   #tick = (): void => {
     this.#handle = undefined;
-    const t = Math.min(1, (this.#scheduler.now() - this.#start) / this.#options.durationMs);
+    const t = Math.min(1, (this.#scheduler.now() - this.#start) / this.#durationMs);
     this.#value = t >= 1 ? this.#to : this.#from + (this.#to - this.#from) * easeOutCubic(t);
     this.#options.onFrame(this.#value);
     if (t < 1) this.#schedule();

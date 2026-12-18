@@ -19,6 +19,7 @@ export {
   moveColumnLeft,
   moveColumnRight,
   setViewOffset,
+  setWidthPresets,
   toggleMaximize,
 } from './operations.ts';
 export type { LayoutOptions, TabPosition } from './operations.ts';

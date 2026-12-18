@@ -41,7 +41,7 @@ describe('parseConfigKdl', () => {
   });
 
   it('uses defaults for an empty file', () => {
-    assert.deepEqual(parseConfigKdl(''), { config: DEFAULT_CONFIG, warnings: [] });
+    assert.deepEqual(parseConfigKdl(''), { config: DEFAULT_CONFIG, warnings: [], errors: [] });
   });
 
   it('warns in config.kdl terms and keeps the other settings', () => {
@@ -56,6 +56,12 @@ describe('parseConfigKdl', () => {
     assert.match(warnings.join('\n'), /^input\.mod-key: expected/m);
     assert.match(warnings.join('\n'), /^layout\.gaps: expected/m);
     assert.match(warnings.join('\n'), /^layout\.preset-column-widths: expected/m);
+  });
+
+  it('separates errors (block a live reload) from warnings about unknown settings', () => {
+    assert.deepEqual(parseConfigKdl('layout { gaps 4; center-focused-column "always"; }').errors, []);
+    assert.equal(parseConfigKdl('layout { gaps 400; }').errors.length, 1);
+    assert.equal(parseConfigKdl('layout {').errors.length, 1);
   });
 
   it('warns about unknown settings with their line, without failing', () => {
@@ -87,6 +93,6 @@ describe('renderConfigKdl', () => {
     const text = renderConfigKdl(custom);
     assert.match(text, /mod-key "Super"/);
     assert.match(text, /^\s+off$/m);
-    assert.deepEqual(parseConfigKdl(text), { config: custom, warnings: [] });
+    assert.deepEqual(parseConfigKdl(text), { config: custom, warnings: [], errors: [] });
   });
 });

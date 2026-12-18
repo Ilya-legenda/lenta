@@ -15,6 +15,8 @@ import {
   focusedTabId,
   moveColumnLeft,
   moveColumnRight,
+  restoreLayout,
+  setWidthPresets,
   toggleMaximize,
 } from './index.ts';
 import type { LayoutState } from './index.ts';
@@ -260,5 +262,38 @@ describe('cycleWidth / toggleMaximize', () => {
     const s = createLayout();
     assert.equal(cycleWidth(s), s);
     assert.equal(toggleMaximize(s), s);
+  });
+});
+
+describe('setWidthPresets', () => {
+  it('maps every column to the nearest new preset by fraction, keeping maximize', () => {
+    const s = restoreLayout(
+      [
+        { tabs: ['a'], widthIndex: 0 }, // 1/3
+        { tabs: ['b'], widthIndex: 1, maximized: true }, // 1/2, maximized
+        { tabs: ['c'], widthIndex: 2 }, // 2/3
+      ],
+      1,
+    );
+    const next = setWidthPresets(s, { widthPresets: [0.25, 0.5, 0.75, 1], defaultWidthIndex: 3 });
+    assert.deepEqual(next.widthPresets, [0.25, 0.5, 0.75, 1]);
+    assert.equal(next.defaultWidthIndex, 3);
+    assert.deepEqual(next.columns.map((c) => [next.widthPresets[c.widthIndex], c.maximized]), [
+      [0.25, false], // 1/3 → 0.25
+      [0.5, true],
+      [0.75, false], // 2/3 → 0.75
+    ]);
+    assert.deepEqual(shape(next), shape(s));
+    assert.equal(next.focusedColumn, s.focusedColumn);
+  });
+
+  it('keeps columns that already map to the same index untouched', () => {
+    const s = strip('a', 'b');
+    const next = setWidthPresets(s, { widthPresets: [1 / 3, 1 / 2, 2 / 3] });
+    assert.equal(next.columns[0], s.columns[0]);
+  });
+
+  it('rejects invalid presets like createLayout', () => {
+    assert.throws(() => setWidthPresets(strip('a'), { widthPresets: [] }));
   });
 });

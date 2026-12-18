@@ -130,7 +130,14 @@ default-column-width { proportion X; } }`, `animations { duration-ms N | off }`,
 `search-url "…%s…"`, `tabs { discard-after-minutes N }`. Warnings use KDL paths
 (`layout.gaps: …`); unknown nodes warn with their line; a syntax error warns with line/column
 and uses defaults; an invalid file is never overwritten. A legacy `config.json` (≤ 0.1.1) is
-converted once (→ `config.json.bak`); a broken one is left alone. `LENTA_USER_DATA` overrides
+converted once (→ `config.json.bak`); a broken one is left alone.
+**Live reload** (`main.ts` `watchFile`, folder watch + 250 ms debounce, so editors' atomic
+rename-saves are caught): `readConfigFile` → if `errors` (syntax or invalid value; unknown
+settings are only `warnings`) the previous config stays and `Strip.showConfigError` shows
+`reloadErrorMessage(...)` in the bar for 8 s; otherwise `Strip.applyConfig`: Mod/search read
+`#config` at use time, presets via the engine's pure `setWidthPresets` (columns keep the nearest
+fraction), `Animator.setDuration`, discard timer restarted, `#relayout(false)`. Bar priority:
+permission prompt > config error > Google sign-in notice. `LENTA_USER_DATA` overrides
 the userData dir (tests/smoke scripts use a throwaway profile).
 
 ## Session

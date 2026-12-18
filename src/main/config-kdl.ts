@@ -1,6 +1,15 @@
 // config.kdl ↔ Config. Pure (text in, text out); validation stays in config.ts. Unit-tested.
 import { getLocation, InvalidKdlError, parse, type Document, type Node } from '@bgotink/kdl';
 import { DEFAULT_CONFIG, parseConfig, type Config, type ConfigResult } from './config.ts';
+
+/**
+ * `warnings` lists everything worth logging. `errors` is the subset that makes the file unusable
+ * as written — a syntax error or an invalid value (which fell back to its default) — so a live
+ * reload keeps the previous config instead. Unknown settings are only warnings.
+ */
+export interface KdlConfigResult extends ConfigResult {
+  readonly errors: readonly string[];
+}
 import type { ModKey } from './keybindings.ts';
 
 /** niri-style names for Mod; Option/Cmd/Win spellings are accepted too. */
@@ -28,14 +37,15 @@ const KDL_PATHS: Record<string, string> = {
 };
 
 /** Parses config.kdl text into a validated Config. Never throws; problems become warnings. */
-export function parseConfigKdl(text: string): ConfigResult {
+export function parseConfigKdl(text: string): KdlConfigResult {
   let doc: Document;
   try {
     doc = parse(text, { storeLocations: true });
   } catch (error) {
     if (!(error instanceof InvalidKdlError)) throw error;
     const details = [...error.flat()].map((e) => (e.start ? `line ${e.start.line}, column ${e.start.column}: ${e.message}` : e.message));
-    return { config: DEFAULT_CONFIG, warnings: details.map((d) => `config.kdl is not valid KDL (${d}); using defaults`) };
+    const errors = details.map((d) => `config.kdl is not valid KDL (${d}); using defaults`);
+    return { config: DEFAULT_CONFIG, warnings: errors, errors };
   }
 
   const raw: Record<string, unknown> = {};
@@ -93,7 +103,7 @@ export function parseConfigKdl(text: string): ConfigResult {
     const key = w.slice(0, w.indexOf(':'));
     return KDL_PATHS[key] ? `${KDL_PATHS[key]}${w.slice(key.length)}` : w;
   });
-  return { config: result.config, warnings: [...warnings, ...translated] };
+  return { config: result.config, warnings: [...warnings, ...translated], errors: translated };
 }
 
 /** `proportion 0.5` → 0.5; anything else (e.g. niri's `fixed 800`) is passed on to fail validation. */

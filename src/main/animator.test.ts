@@ -105,6 +105,20 @@ describe('Animator', () => {
     assert.equal(pending(), 0);
   });
 
+  it('uses a new duration for later animations', () => {
+    const { animator, advance, pending } = setup(200);
+    animator.setDuration(0);
+    animator.animateTo(100);
+    assert.equal(animator.value, 100);
+    assert.equal(pending(), 0);
+    animator.setDuration(400);
+    animator.animateTo(0);
+    advance(250);
+    assert.ok(animator.value > 0, 'still moving after 250 ms of 400');
+    advance(200);
+    assert.equal(animator.value, 0);
+  });
+
   it('ignores a repeated target', () => {
     const { animator, advance, frames } = setup();
     animator.animateTo(100);
