@@ -225,6 +225,12 @@ your mail or phone app. When a site wants more, a bar under the top bar asks you
   forget them.
 - Denied requests are logged with the site's origin only.
 
+## Crash reports
+
+If lenta crashes, a crash report (minidump) is saved locally in the `Crashpad` folder next to
+the config. Nothing is ever uploaded; attach the newest `.dmp` from `Crashpad/pending` to an
+issue if you'd like it looked at.
+
 ## Known limitations
 
 - **Signing in to a Google account (Gmail, Drive, YouTube) doesn't work in lenta for now.** Google

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, session, type WebContents } from 'electron';
+import { app, BrowserWindow, crashReporter, ipcMain, Menu, session, type WebContents } from 'electron';
 import { mkdirSync, watch } from 'node:fs';
 import path from 'node:path';
 import { IPC } from '../shared/constants.ts';
@@ -19,6 +19,11 @@ const BACKGROUND = '#121212';
 // Lets tests and experiments run against a throwaway profile instead of the real session.
 const userDataOverride = process.env['LENTA_USER_DATA'];
 if (userDataOverride) app.setPath('userData', userDataOverride);
+
+// Crash reports stay on this machine (never uploaded), next to the config: if lenta crashes,
+// a minidump lands in <userData>/Crashpad to look at. Started as early as possible.
+app.setPath('crashDumps', path.join(app.getPath('userData'), 'Crashpad'));
+crashReporter.start({ uploadToServer: false });
 
 // Chromium logs routine network noise (e.g. TLS handshakes aborted by sites or proxies) as
 // ERROR on stderr. Keep only fatal ones; our own warnings go through console and still show.

@@ -224,6 +224,10 @@ inside electron-builder's tooling; production deps are clean.
   old contents are closed. The `destroyed` handler only removes a tab if the destroyed contents
   are still the tab's current ones. Back/forward history survives (via `#savedTab`); page state (scroll, forms) is lost. Skipped while the
   overview is open (it hides every view).
+- **Crash reports:** Crashpad is started first thing in `main.ts` with `uploadToServer: false`;
+  `crashDumps` is set to `<userData>/Crashpad` (so throwaway profiles keep their own). Main and
+  renderer crashes leave `.dmp` files in `Crashpad/pending` (verified with `process.crash()` and
+  `forcefullyCrashRenderer()`). Never uploaded.
 - **Single instance per profile** (`app.requestSingleInstanceLock()` in `main.ts`, after the
   userData override): a second launch focuses the running window and quits — two instances
   would race over `session.json` (seen as `ENOENT … session.json.tmp`) and overwrite each other's
