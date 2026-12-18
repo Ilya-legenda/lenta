@@ -131,6 +131,15 @@ default-column-width { proportion X; } }`, `animations { duration-ms N | off }`,
 (`layout.gaps: …`); unknown nodes warn with their line; a syntax error warns with line/column
 and uses defaults; an invalid file is never overwritten. A legacy `config.json` (≤ 0.1.1) is
 converted once (→ `config.json.bak`); a broken one is left alone.
+**`binds`** (`main/binds.ts`): niri syntax `Mod+Shift+H { move-column-left; }`; present = the
+complete list (niri semantics, empty = nothing bound); absent = built-in `BINDINGS`. Modifier
+tokens `mod` / `primary` (Cmd on macOS, Ctrl elsewhere) / `shift` / `alt` / `ctrl` / `super`;
+niri key names → `KeyboardEvent.code`; lenta's and niri's action names (`focus-window-down`,
+`maximize-column`, `close-window`, …). Errors (all block a reload; at startup the built-ins
+stay): unknown key/modifier/action, missing or multiple actions, duplicates (canonical
+modifier set + code, with both lines), printable keys without a modifier (only F-keys may).
+Generated config.kdl contains the full block for the current platform (`renderBindsKdl`).
+`matchAction(..., config.binds)` reads the current config at key time, so binds reload live.
 **Live reload** (`main.ts` `watchFile`, folder watch + 250 ms debounce, so editors' atomic
 rename-saves are caught): `readConfigFile` → if `errors` (syntax or invalid value; unknown
 settings are only `warnings`) the previous config stays and `Strip.showConfigError` shows

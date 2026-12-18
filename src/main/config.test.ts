@@ -41,6 +41,7 @@ describe('parseConfig', () => {
       searchUrl: 'https://www.google.com/search?q=%s',
       animationMs: 0,
       discardAfterMinutes: 0.5,
+      binds: DEFAULT_CONFIG.binds,
     });
   });
 

@@ -41,11 +41,12 @@ export interface KeyInput {
 
 /**
  * A modifier in a binding. `mod` is the configurable Mod (strip navigation); `primary` is the
- * platform's usual browser modifier (Cmd on macOS, Ctrl elsewhere) for find/zoom/devtools.
+ * platform's usual browser modifier (Cmd on macOS, Ctrl elsewhere) for find/zoom/devtools; the
+ * rest are literal keys (`super` = Cmd / Win).
  */
-type ModToken = 'mod' | 'primary' | 'shift' | 'alt';
+export type ModToken = 'mod' | 'primary' | 'shift' | 'alt' | 'ctrl' | 'super';
 
-interface Binding {
+export interface Binding {
   /** Physical key (`KeyboardEvent.code`), layout- and Option-independent. */
   readonly code: string;
   /** Exactly these modifiers must be held, no others. */
@@ -55,7 +56,10 @@ interface Binding {
   readonly platform?: 'mac' | 'other';
 }
 
-/** Mod bindings come first: if Mod and primary resolve to the same key, Mod wins. */
+/**
+ * The built-in bindings, used when config.kdl has no `binds` section (which replaces them all).
+ * Mod bindings come first: if Mod and primary resolve to the same key, Mod wins.
+ */
 export const BINDINGS: readonly Binding[] = [
   { code: 'KeyH', mods: ['mod'], action: 'focus-column-left' },
   { code: 'KeyL', mods: ['mod'], action: 'focus-column-right' },
@@ -101,6 +105,7 @@ function resolve(mods: readonly ModToken[], mod: ModKey, platform: string): Held
   for (const token of mods) {
     if (token === 'mod') held[mod] = true;
     else if (token === 'primary') held[platform === 'darwin' ? 'meta' : 'ctrl'] = true;
+    else if (token === 'super') held.meta = true;
     else held[token] = true;
   }
   return held;
@@ -111,10 +116,13 @@ function appliesTo(binding: Binding, platform: string): boolean {
   return (binding.platform === 'mac') === (platform === 'darwin');
 }
 
-/** Returns the bound action for a keyDown with exactly a binding's modifiers held, if any. */
-export function matchAction(input: KeyInput, mod: ModKey, platform: string): Action | undefined {
+/**
+ * Returns the bound action for a keyDown with exactly a binding's modifiers held, if any. The
+ * first matching binding wins.
+ */
+export function matchAction(input: KeyInput, mod: ModKey, platform: string, bindings: readonly Binding[] = BINDINGS): Action | undefined {
   if (input.type !== 'keyDown') return undefined;
-  return BINDINGS.find((b) => {
+  return bindings.find((b) => {
     if (b.code !== input.code || !appliesTo(b, platform)) return false;
     const need = resolve(b.mods, mod, platform);
     return need.alt === input.alt && need.ctrl === input.control && need.meta === input.meta && need.shift === input.shift;
@@ -122,8 +130,8 @@ export function matchAction(input: KeyInput, mod: ModKey, platform: string): Act
 }
 
 /** Bindings in effect on a platform as `code+modifiers` keys (for conflict checks). */
-export function effectiveChords(mod: ModKey, platform: string): string[] {
-  return BINDINGS.filter((b) => appliesTo(b, platform)).map((b) => {
+export function effectiveChords(mod: ModKey, platform: string, bindings: readonly Binding[] = BINDINGS): string[] {
+  return bindings.filter((b) => appliesTo(b, platform)).map((b) => {
     const h = resolve(b.mods, mod, platform);
     return `${b.code}${h.alt ? '+alt' : ''}${h.ctrl ? '+ctrl' : ''}${h.meta ? '+meta' : ''}${h.shift ? '+shift' : ''}`;
   });

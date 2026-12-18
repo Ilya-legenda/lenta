@@ -10,7 +10,8 @@ import { DEFAULT_CONFIG, parseConfig, type Config, type ConfigResult } from './c
 export interface KdlConfigResult extends ConfigResult {
   readonly errors: readonly string[];
 }
-import type { ModKey } from './keybindings.ts';
+import { parseBinds, renderBindsKdl } from './binds.ts';
+import type { Binding, ModKey } from './keybindings.ts';
 
 /** niri-style names for Mod; Option/Cmd/Win spellings are accepted too. */
 const MOD_NAMES: Record<string, ModKey> = {
@@ -50,6 +51,8 @@ export function parseConfigKdl(text: string): KdlConfigResult {
 
   const raw: Record<string, unknown> = {};
   const warnings: string[] = [];
+  const bindErrors: string[] = [];
+  let binds: readonly Binding[] | undefined;
   const unknown = (node: Node, where: string): void => {
     const line = getLocation(node)?.start.line;
     warnings.push(`unknown setting "${where}${node.getName()}"${line ? ` (line ${line})` : ''}; ignored`);
@@ -84,6 +87,13 @@ export function parseConfigKdl(text: string): KdlConfigResult {
           else unknown(child, 'animations.');
         }
         break;
+      case 'binds': {
+        // Present = the complete list (niri semantics); on any error the built-in ones are kept.
+        const parsed = parseBinds(children);
+        if (parsed.errors.length > 0) bindErrors.push(...parsed.errors);
+        else binds = parsed.binds;
+        break;
+      }
       case 'search-url':
         raw['searchUrl'] = first(node);
         break;
@@ -103,7 +113,8 @@ export function parseConfigKdl(text: string): KdlConfigResult {
     const key = w.slice(0, w.indexOf(':'));
     return KDL_PATHS[key] ? `${KDL_PATHS[key]}${w.slice(key.length)}` : w;
   });
-  return { config: result.config, warnings: [...warnings, ...translated], errors: translated };
+  const config = binds ? { ...result.config, binds } : result.config;
+  return { config, warnings: [...warnings, ...translated, ...bindErrors], errors: [...translated, ...bindErrors] };
 }
 
 /** `proportion 0.5` → 0.5; anything else (e.g. niri's `fixed 800`) is passed on to fail validation. */
@@ -111,8 +122,8 @@ function proportion(node: Node): unknown {
   return node.getName() === 'proportion' ? node.getArgument(0) : `${node.getName()} (only "proportion" is supported)`;
 }
 
-/** Renders a Config as a commented config.kdl, the way a fresh install gets it. */
-export function renderConfigKdl(config: Config): string {
+/** Renders a Config as a commented config.kdl, the way a fresh install on `platform` gets it. */
+export function renderConfigKdl(config: Config, platform: string = process.platform): string {
   const modName = config.mod === 'alt' ? 'Alt' : config.mod === 'ctrl' ? 'Ctrl' : 'Super';
   const fraction = (n: number): string => String(Number(n.toFixed(5)));
   const presets = config.widthPresets.map((p) => `        proportion ${fraction(p)}`).join('\n');
@@ -151,5 +162,9 @@ tabs {
     // audio and tabs you typed into in the last 30 minutes are never unloaded.
     discard-after-minutes ${config.discardAfterMinutes}
 }
-`;
+
+// Key bindings. This list replaces the built-in one: remove a line to unbind a key.
+// Modifiers: Mod (mod-key above), Primary (Cmd on macOS, Ctrl elsewhere), Shift, Alt, Ctrl, Super.
+// Actions use niri's names where there's one (focus-window-down, maximize-column, …).
+${renderBindsKdl(platform, config.binds)}`;
 }

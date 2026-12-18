@@ -1,6 +1,6 @@
 // Config schema, defaults and validation. Pure, no Electron imports (unit-tested). The file
 // itself (config.kdl) is read in config-file.ts / config-kdl.ts.
-import { DEFAULT_MOD, type ModKey } from './keybindings.ts';
+import { BINDINGS, DEFAULT_MOD, type Binding, type ModKey } from './keybindings.ts';
 
 export interface Config {
   readonly mod: ModKey;
@@ -15,6 +15,8 @@ export interface Config {
   readonly animationMs: number;
   /** Hidden tabs are discarded (unloaded, reloaded when shown) after this long; 0 = never. */
   readonly discardAfterMinutes: number;
+  /** Key bindings; config.kdl's `binds` replaces the built-in ones entirely, like niri. */
+  readonly binds: readonly Binding[];
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -25,6 +27,7 @@ export const DEFAULT_CONFIG: Config = {
   searchUrl: 'https://duckduckgo.com/?q=%s',
   animationMs: 200,
   discardAfterMinutes: 30,
+  binds: BINDINGS,
 };
 
 export interface ConfigResult {
@@ -81,7 +84,7 @@ export function parseConfig(raw: unknown): ConfigResult {
     else invalid('defaultWidth', 'a fraction in (0, 1] like "1/2" or 0.5');
   }
 
-  return { config: { mod, gap, widthPresets, defaultWidthIndex, searchUrl, animationMs, discardAfterMinutes }, warnings };
+  return { config: { mod, gap, widthPresets, defaultWidthIndex, searchUrl, animationMs, discardAfterMinutes, binds: DEFAULT_CONFIG.binds }, warnings };
 }
 
 /** Accepts 0.5, "0.5" or "1/2"; returns a fraction in (0, 1] or undefined. */

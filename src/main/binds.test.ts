@@ -1,0 +1,119 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { parse } from '@bgotink/kdl';
+import { chordText, keyCode, keyName, parseBinds, parseChord, renderBindsKdl } from './binds.ts';
+import { parseConfigKdl } from './config-kdl.ts';
+import { DEFAULT_CONFIG } from './config.ts';
+import { matchAction, type KeyInput } from './keybindings.ts';
+
+const bindsOf = (text: string) => parseBinds(parse(text, { storeLocations: true }).nodes);
+const key = (code: string, mods: Partial<Omit<KeyInput, 'code' | 'type'>> = {}): KeyInput => ({ type: 'keyDown', code, alt: false, control: false, meta: false, shift: false, ...mods });
+
+describe('key names', () => {
+  it('maps niri key names to physical codes and back', () => {
+    for (const [name, code] of [
+      ['H', 'KeyH'],
+      ['h', 'KeyH'],
+      ['7', 'Digit7'],
+      ['F12', 'F12'],
+      ['Comma', 'Comma'],
+      ['BracketLeft', 'BracketLeft'],
+      ['Equal', 'Equal'],
+      ['Left', 'ArrowLeft'],
+      ['Page_Down', 'PageDown'],
+      ['KP_Add', 'NumpadAdd'],
+    ] as const) {
+      assert.equal(keyCode(name), code, name);
+      assert.equal(keyCode(keyName(code)), code, `round trip ${code}`);
+    }
+    assert.equal(keyCode('Hyper'), undefined);
+  });
+});
+
+describe('parseChord', () => {
+  it('parses modifiers in any order and spelling', () => {
+    assert.deepEqual(parseChord('Mod+Shift+H'), { mods: ['mod', 'shift'], code: 'KeyH' });
+    assert.deepEqual(parseChord('Cmd+Option+I'), { mods: ['super', 'alt'], code: 'KeyI' });
+    assert.deepEqual(parseChord('Primary+Equal'), { mods: ['primary'], code: 'Equal' });
+    assert.deepEqual(parseChord('F12'), { mods: [], code: 'F12' });
+  });
+
+  it('refuses keys that would block typing, unknown modifiers and unknown keys', () => {
+    assert.throws(() => parseChord('H'), /would block typing/);
+    assert.throws(() => parseChord('Shift+H'), /would block typing/);
+    assert.throws(() => parseChord('Hyper+H'), /unknown modifier "Hyper"/);
+    assert.throws(() => parseChord('Mod+Banana'), /unknown key "Banana"/);
+  });
+
+  it('writes chords back the way config.kdl spells them', () => {
+    assert.equal(chordText(parseChord('Shift+Mod+H')), 'Mod+Shift+H');
+    assert.equal(chordText(parseChord('Primary+Minus')), 'Primary+Minus');
+  });
+});
+
+describe('parseBinds', () => {
+  it("accepts lenta's and niri's action names", () => {
+    const { binds, errors } = bindsOf(`
+      Mod+J { focus-window-down; }
+      Mod+K { focus-tab-up; }
+      Mod+R { switch-preset-column-width; }
+      Mod+W { close-window; }
+      Primary+F { find; }
+    `);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(binds.map((b) => b.action), ['focus-tab-down', 'focus-tab-up', 'cycle-width', 'close-tab', 'find']);
+  });
+
+  it('reports every problem with its line', () => {
+    const { binds, errors } = bindsOf(['Mod+H { focus-column-left; }', 'Mod+L { teleport; }', 'Q { reload; }', 'Mod+E { }', 'mod+h { new-tab; }', 'Mod+T { new-tab; reload; }'].join('\n'));
+    assert.equal(binds.length, 1);
+    assert.deepEqual(errors, [
+      'binds: unknown action "teleport" for "Mod+L" (line 2)',
+      'binds: "Q" has no modifier, so it would block typing (only F-keys may go without one) (line 3)',
+      'binds: "Mod+E" has no action, e.g. Mod+E { focus-column-left; } (line 4)',
+      'binds: "mod+h" is bound twice (lines 1 and 5)',
+      'binds: "Mod+T" has 2 actions; one per key (line 6)',
+    ]);
+  });
+});
+
+describe('binds in config.kdl', () => {
+  it('replaces the built-in bindings entirely when present', () => {
+    const { config, errors } = parseConfigKdl('binds { Mod+N { new-tab; }; Ctrl+Shift+Tab { focus-column-left; } }');
+    assert.deepEqual(errors, []);
+    assert.deepEqual(config.binds, [
+      { mods: ['mod'], code: 'KeyN', action: 'new-tab' },
+      { mods: ['ctrl', 'shift'], code: 'Tab', action: 'focus-column-left' },
+    ]);
+    assert.equal(matchAction(key('KeyN', { alt: true }), 'alt', 'darwin', config.binds), 'new-tab');
+    assert.equal(matchAction(key('KeyT', { alt: true }), 'alt', 'darwin', config.binds), undefined, 'built-in Mod+T is gone');
+    assert.equal(matchAction(key('Tab', { control: true, shift: true }), 'alt', 'darwin', config.binds), 'focus-column-left');
+  });
+
+  it('an empty binds section unbinds everything, like niri', () => {
+    assert.deepEqual(parseConfigKdl('binds { }').config.binds, []);
+  });
+
+  it('keeps the built-in bindings and reports errors when binds is invalid', () => {
+    const { config, errors } = parseConfigKdl('binds {\n  Mod+H { focus-column-left; }\n  Mod+H { focus-column-right; }\n}');
+    assert.equal(config.binds, DEFAULT_CONFIG.binds);
+    assert.deepEqual(errors, ['binds: "Mod+H" is bound twice (lines 2 and 3)']);
+  });
+
+  it('matches Super and literal Ctrl regardless of the Mod key', () => {
+    const { config } = parseConfigKdl('binds { Super+Shift+O { toggle-overview; }; Ctrl+L { edit-url; } }');
+    assert.equal(matchAction(key('KeyO', { meta: true, shift: true }), 'alt', 'linux', config.binds), 'toggle-overview');
+    assert.equal(matchAction(key('KeyL', { control: true }), 'alt', 'darwin', config.binds), 'edit-url');
+  });
+});
+
+describe('renderBindsKdl', () => {
+  it("writes the platform's built-in bindings with niri names", () => {
+    const mac = renderBindsKdl('darwin');
+    assert.match(mac, /^ {4}Mod\+H \{ focus-column-left; \}$/m);
+    assert.match(mac, /^ {4}Mod\+J \{ focus-window-down; \}$/m);
+    assert.match(mac, /^ {4}Primary\+Alt\+I \{ devtools; \}$/m);
+    assert.doesNotMatch(mac, /F12/);
+    assert.match(renderBindsKdl('linux'), /^ {4}F12 \{ devtools; \}$/m);
+  });
+});

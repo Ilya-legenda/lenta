@@ -89,6 +89,28 @@ so they never clash with `Mod`:
 (`report (1).pdf`). The top bar shows progress, then the finished file: click it to show it in
 Finder / Explorer.
 
+**Your own keys:** all of these live in the `binds` section of [`config.kdl`](#configuration), in
+niri's syntax — edit, save, and they apply at once:
+
+```kdl
+binds {
+    Mod+H { focus-column-left; }
+    Mod+Shift+H { move-column-left; }
+    Mod+J { focus-window-down; }      // niri's action names work (focus-tab-down too)
+    Primary+F { find; }               // Primary = Cmd on macOS, Ctrl elsewhere
+    F12 { devtools; }
+}
+```
+
+Like in niri, `binds` is the complete list: a key that isn't listed does nothing. Modifiers are
+`Mod` (your `mod-key`), `Primary`, `Shift`, `Alt`, `Ctrl` and `Super`; keys use niri's names
+(`H`, `Comma`, `BracketLeft`, `Minus`, `F12`, `Left`, …). Duplicate keys, unknown actions and
+plain letters without a modifier are errors — the previous bindings stay until it's fixed.
+Actions: `focus-column-left/right`, `focus-window-down/up`, `move-column-left/right`, `new-tab`,
+`close-window`, `edit-url`, `switch-preset-column-width`, `maximize-column`,
+`consume-window-into-column`, `expel-window-from-column`, `toggle-overview`, `back`, `forward`,
+`reload`, `find`, `zoom-in`, `zoom-out`, `zoom-reset`, `devtools`.
+
 **Address bar:** `Enter` loads, `Escape` returns to the page. Text without a dot, or with a
 space, goes to the search engine. `localhost:3000` is treated as an address.
 
@@ -140,6 +162,7 @@ tabs {
 | `layout.default-column-width` | Width of new columns (snapped to the nearest preset) |
 | `animations` | `duration-ms` for scrolling and zooming, or `off` |
 | `search-url` | Search engine URL; `%s` is replaced by the query |
+| `binds` | Key bindings; see [Keybindings](#keybindings) |
 | `tabs.discard-after-minutes` | Unload tabs hidden this long to save memory; they reload when shown again (0 = never). The focused tab, tabs playing audio and tabs you typed into in the last 30 minutes are never unloaded |
 
 **Changes apply as soon as you save the file**, like in niri: gaps and widths relayout at once

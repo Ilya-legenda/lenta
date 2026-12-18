@@ -368,7 +368,7 @@ export class Strip {
   /** Routes Mod-bindings pressed in `contents` (a tab or the shell) to `dispatch`. */
   attachKeybindings(contents: WebContents): void {
     contents.on('before-input-event', (event, input) => {
-      const action = matchAction(input, this.#config.mod, process.platform);
+      const action = matchAction(input, this.#config.mod, process.platform, this.#config.binds);
       if (action && this.dispatch(action)) event.preventDefault();
     });
   }

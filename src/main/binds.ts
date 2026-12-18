@@ -1,0 +1,209 @@
+// `binds { … }` in config.kdl, niri-style. Pure; unit-tested.
+import type { Node } from '@bgotink/kdl';
+import { getLocation } from '@bgotink/kdl';
+import { BINDINGS, type Action, type Binding, type ModToken } from './keybindings.ts';
+
+/** Action names accepted in binds: lenta's own, plus niri's name where there's an equivalent. */
+const ACTIONS: Record<string, Action> = {
+  'focus-column-left': 'focus-column-left',
+  'focus-column-right': 'focus-column-right',
+  'focus-tab-down': 'focus-tab-down',
+  'focus-tab-up': 'focus-tab-up',
+  'focus-window-down': 'focus-tab-down',
+  'focus-window-up': 'focus-tab-up',
+  'move-column-left': 'move-column-left',
+  'move-column-right': 'move-column-right',
+  'new-tab': 'new-tab',
+  'close-tab': 'close-tab',
+  'close-window': 'close-tab',
+  'edit-url': 'edit-url',
+  'cycle-width': 'cycle-width',
+  'switch-preset-column-width': 'cycle-width',
+  'toggle-maximize': 'toggle-maximize',
+  'maximize-column': 'toggle-maximize',
+  'consume-into-column': 'consume-into-column',
+  'consume-window-into-column': 'consume-into-column',
+  'expel-from-column': 'expel-from-column',
+  'expel-window-from-column': 'expel-from-column',
+  'toggle-overview': 'toggle-overview',
+  back: 'back',
+  forward: 'forward',
+  reload: 'reload',
+  find: 'find',
+  'zoom-in': 'zoom-in',
+  'zoom-out': 'zoom-out',
+  'zoom-reset': 'zoom-reset',
+  devtools: 'devtools',
+};
+
+/** The name written into a generated config.kdl: niri's where it exists, so niri users feel at home. */
+const PREFERRED_NAME: Record<Action, string> = {
+  'focus-column-left': 'focus-column-left',
+  'focus-column-right': 'focus-column-right',
+  'focus-tab-down': 'focus-window-down',
+  'focus-tab-up': 'focus-window-up',
+  'move-column-left': 'move-column-left',
+  'move-column-right': 'move-column-right',
+  'new-tab': 'new-tab',
+  'close-tab': 'close-window',
+  'edit-url': 'edit-url',
+  'cycle-width': 'switch-preset-column-width',
+  'toggle-maximize': 'maximize-column',
+  'consume-into-column': 'consume-window-into-column',
+  'expel-from-column': 'expel-window-from-column',
+  'toggle-overview': 'toggle-overview',
+  back: 'back',
+  forward: 'forward',
+  reload: 'reload',
+  find: 'find',
+  'zoom-in': 'zoom-in',
+  'zoom-out': 'zoom-out',
+  'zoom-reset': 'zoom-reset',
+  devtools: 'devtools',
+};
+
+const MODIFIERS: Record<string, ModToken> = {
+  mod: 'mod',
+  primary: 'primary',
+  shift: 'shift',
+  alt: 'alt',
+  option: 'alt',
+  ctrl: 'ctrl',
+  control: 'ctrl',
+  super: 'super',
+  cmd: 'super',
+  command: 'super',
+  win: 'super',
+};
+
+/** niri / xkb key names (case-insensitive) → KeyboardEvent.code, for keys that aren't letters, digits or F-keys. */
+const NAMED_KEYS: Record<string, string> = {
+  comma: 'Comma',
+  period: 'Period',
+  slash: 'Slash',
+  backslash: 'Backslash',
+  semicolon: 'Semicolon',
+  apostrophe: 'Quote',
+  grave: 'Backquote',
+  minus: 'Minus',
+  equal: 'Equal',
+  bracketleft: 'BracketLeft',
+  bracketright: 'BracketRight',
+  left: 'ArrowLeft',
+  right: 'ArrowRight',
+  up: 'ArrowUp',
+  down: 'ArrowDown',
+  home: 'Home',
+  end: 'End',
+  page_up: 'PageUp',
+  page_down: 'PageDown',
+  return: 'Enter',
+  enter: 'Enter',
+  tab: 'Tab',
+  space: 'Space',
+  escape: 'Escape',
+  backspace: 'Backspace',
+  delete: 'Delete',
+  kp_add: 'NumpadAdd',
+  kp_subtract: 'NumpadSubtract',
+  kp_0: 'Numpad0',
+};
+
+/** KeyboardEvent.code for a niri-style key name, or undefined. */
+export function keyCode(name: string): string | undefined {
+  if (/^[a-z]$/i.test(name)) return `Key${name.toUpperCase()}`;
+  if (/^[0-9]$/.test(name)) return `Digit${name}`;
+  if (/^f([1-9]|1[0-9]|2[0-4])$/i.test(name)) return name.toUpperCase();
+  return NAMED_KEYS[name.toLowerCase()];
+}
+
+/** The niri-style name of a code (inverse of keyCode), for writing config.kdl. */
+export function keyName(code: string): string {
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Digit[0-9]$/.test(code)) return code.slice(5);
+  if (/^F\d+$/.test(code)) return code;
+  const entry = Object.entries(NAMED_KEYS).find(([, c]) => c === code);
+  if (!entry) return code;
+  // Prefer the CamelCase niri spelling for the common punctuation names.
+  const camel: Record<string, string> = { bracketleft: 'BracketLeft', bracketright: 'BracketRight', kp_add: 'KP_Add', kp_subtract: 'KP_Subtract', kp_0: 'KP_0', page_up: 'Page_Up', page_down: 'Page_Down' };
+  return camel[entry[0]] ?? entry[0][0]!.toUpperCase() + entry[0].slice(1);
+}
+
+/** Parses "Mod+Shift+H" into modifier tokens and a key code; throws a readable message. */
+export function parseChord(text: string): { mods: ModToken[]; code: string } {
+  const parts = text.split('+');
+  const key = parts.pop() ?? '';
+  const mods: ModToken[] = [];
+  for (const part of parts) {
+    const token = MODIFIERS[part.toLowerCase()];
+    if (!token) throw new Error(`unknown modifier "${part}" in "${text}" (use Mod, Primary, Shift, Alt, Ctrl or Super)`);
+    if (!mods.includes(token)) mods.push(token);
+  }
+  const code = keyCode(key);
+  if (!code) throw new Error(`unknown key "${key}" in "${text}"`);
+  const typing = !/^F\d+$/.test(code) && mods.every((m) => m === 'shift');
+  if (typing) throw new Error(`"${text}" has no modifier, so it would block typing (only F-keys may go without one)`);
+  return { mods, code };
+}
+
+/** A canonical form of a chord (modifier order doesn't matter), for duplicate checks. */
+function chordKey(binding: { mods: readonly ModToken[]; code: string }): string {
+  return [...binding.mods].sort().join('+') + '+' + binding.code;
+}
+
+/** Parses the children of a `binds` node. Every problem is an error (with its line). */
+export function parseBinds(nodes: readonly Node[]): { binds: Binding[]; errors: string[] } {
+  const binds: Binding[] = [];
+  const errors: string[] = [];
+  const seen = new Map<string, number | undefined>();
+  for (const node of nodes) {
+    const line = getLocation(node)?.start.line;
+    const at = line ? ` (line ${line})` : '';
+    const name = node.getName();
+    let chord: { mods: ModToken[]; code: string };
+    try {
+      chord = parseChord(name);
+    } catch (error) {
+      errors.push(`binds: ${(error as Error).message}${at}`);
+      continue;
+    }
+    const actions = node.children?.nodes ?? [];
+    const actionName = actions[0]?.getName();
+    const action = actionName === undefined ? undefined : ACTIONS[actionName];
+    if (actions.length !== 1 || !action) {
+      errors.push(
+        actions.length === 0
+          ? `binds: "${name}" has no action, e.g. ${name} { focus-column-left; }${at}`
+          : actions.length > 1
+            ? `binds: "${name}" has ${actions.length} actions; one per key${at}`
+            : `binds: unknown action "${actionName}" for "${name}"${at}`,
+      );
+      continue;
+    }
+    const key = chordKey(chord);
+    if (seen.has(key)) {
+      const first = seen.get(key);
+      errors.push(`binds: "${name}" is bound twice${first && line ? ` (lines ${first} and ${line})` : at}`);
+      continue;
+    }
+    seen.set(key, line);
+    binds.push({ ...chord, action });
+  }
+  return { binds, errors };
+}
+
+/** "Mod+Shift+H", "Primary+Equal", "F12": a binding as written in config.kdl. */
+export function chordText(binding: Pick<Binding, 'mods' | 'code'>): string {
+  const order: ModToken[] = ['mod', 'primary', 'super', 'ctrl', 'alt', 'shift'];
+  const names: Record<ModToken, string> = { mod: 'Mod', primary: 'Primary', super: 'Super', ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift' };
+  const mods = order.filter((m) => binding.mods.includes(m)).map((m) => names[m]);
+  return [...mods, keyName(binding.code)].join('+');
+}
+
+/** The `binds { … }` block for config.kdl: the built-in bindings that apply on `platform`. */
+export function renderBindsKdl(platform: string, bindings: readonly Binding[] = BINDINGS): string {
+  const lines = bindings
+    .filter((b) => !b.platform || (b.platform === 'mac') === (platform === 'darwin'))
+    .map((b) => `    ${chordText(b)} { ${PREFERRED_NAME[b.action]}; }`);
+  return `binds {\n${lines.join('\n')}\n}\n`;
+}

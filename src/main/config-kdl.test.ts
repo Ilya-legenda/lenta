@@ -5,6 +5,10 @@ import { parseConfigKdl, renderConfigKdl } from './config-kdl.ts';
 
 const close = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((x, i) => Math.abs(x - b[i]!) < 1e-4);
 
+/** The built-in bindings as written into a config.kdl generated on `platform` (no platform tag). */
+const writtenDefaults = (platform: string) =>
+  DEFAULT_CONFIG.binds.filter((b) => !b.platform || (b.platform === 'mac') === (platform === 'darwin')).map(({ code, mods, action }) => ({ mods, code, action }));
+
 describe('parseConfigKdl', () => {
   it('reads every setting from niri-style KDL', () => {
     const { config, warnings } = parseConfigKdl(`
@@ -31,6 +35,7 @@ describe('parseConfigKdl', () => {
       searchUrl: 'https://www.google.com/search?q=%s',
       animationMs: 150,
       discardAfterMinutes: 10,
+      binds: DEFAULT_CONFIG.binds,
     });
   });
 
@@ -81,18 +86,21 @@ describe('parseConfigKdl', () => {
 });
 
 describe('renderConfigKdl', () => {
-  it('round-trips the defaults', () => {
-    const { config, warnings } = parseConfigKdl(renderConfigKdl(DEFAULT_CONFIG));
-    assert.deepEqual(warnings, []);
-    assert.ok(close(config.widthPresets, DEFAULT_CONFIG.widthPresets));
-    assert.deepEqual({ ...config, widthPresets: [] }, { ...DEFAULT_CONFIG, widthPresets: [] });
+  it('round-trips the defaults, including every built-in binding for the platform', () => {
+    for (const platform of ['darwin', 'linux']) {
+      const { config, warnings } = parseConfigKdl(renderConfigKdl(DEFAULT_CONFIG, platform));
+      assert.deepEqual(warnings, []);
+      assert.ok(close(config.widthPresets, DEFAULT_CONFIG.widthPresets));
+      assert.deepEqual({ ...config, widthPresets: [], binds: [] }, { ...DEFAULT_CONFIG, widthPresets: [], binds: [] });
+      assert.deepEqual(config.binds, writtenDefaults(platform), platform);
+    }
   });
 
   it('round-trips custom values, including animations off and Super', () => {
     const custom = { ...DEFAULT_CONFIG, mod: 'meta' as const, gap: 0, animationMs: 0, widthPresets: [0.5, 1], defaultWidthIndex: 1, searchUrl: 'https://example.com/?q=%s&x="y"' };
-    const text = renderConfigKdl(custom);
+    const text = renderConfigKdl(custom, 'linux');
     assert.match(text, /mod-key "Super"/);
     assert.match(text, /^\s+off$/m);
-    assert.deepEqual(parseConfigKdl(text), { config: custom, warnings: [], errors: [] });
+    assert.deepEqual(parseConfigKdl(text), { config: { ...custom, binds: writtenDefaults('linux') }, warnings: [], errors: [] });
   });
 });
