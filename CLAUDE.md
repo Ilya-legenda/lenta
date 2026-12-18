@@ -287,6 +287,12 @@ inside electron-builder's tooling; production deps are clean.
 - **Tabs:** new tab = bundled `renderer/newtab.html` (URL bar shows it as empty) + URL field
   focused. Closing the last tab opens a new-tab page instead of quitting. A tab whose contents
   get destroyed (page `window.close()`) is removed from the layout.
+- **Reopen closed tab** (Mod+Shift+T, `reopen-closed-tab`): `#removeTab` remembers up to 25
+  closed tabs as `{ placement: placementOf(...), saved: #savedTab(...) }` (blank new tabs and
+  page-destroyed contents are skipped). Reopening creates a lazy tab from `saved` (so history is
+  restored like after a discard) and puts it back with the engine's pure `insertTab`: into its
+  old stack next to the remembered neighbour if that tab still exists, else as its own column at
+  the old index (clamped) with its old width. In memory only (not in the session).
 - **Popups** (`setWindowOpenHandler` → `allow` + `createWindow`): Chromium's pre-made popup
   contents (`options.webContents`, untyped) are adopted into a new column's
   `WebContentsView`, so `window.opener`/`postMessage` and POST bodies work — OAuth "Sign in

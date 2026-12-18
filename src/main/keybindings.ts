@@ -14,6 +14,7 @@ export type Action =
   | 'move-column-right'
   | 'new-tab'
   | 'close-tab'
+  | 'reopen-closed-tab'
   | 'edit-url'
   | 'cycle-width'
   | 'toggle-maximize'
@@ -69,6 +70,7 @@ export const BINDINGS: readonly Binding[] = [
   { code: 'KeyL', mods: ['mod', 'shift'], action: 'move-column-right' },
   { code: 'KeyT', mods: ['mod'], action: 'new-tab' },
   { code: 'KeyW', mods: ['mod'], action: 'close-tab' },
+  { code: 'KeyT', mods: ['mod', 'shift'], action: 'reopen-closed-tab' },
   { code: 'KeyE', mods: ['mod'], action: 'edit-url' },
   { code: 'KeyR', mods: ['mod'], action: 'cycle-width' },
   { code: 'KeyF', mods: ['mod'], action: 'toggle-maximize' },

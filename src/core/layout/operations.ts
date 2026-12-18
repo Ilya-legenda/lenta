@@ -56,6 +56,59 @@ export function addTab(state: LayoutState, tabId: TabId): LayoutState {
   };
 }
 
+/** Where `insertTab` puts a tab back. */
+export interface TabPlacement {
+  /** Column index for a column of its own (clamped to the strip). */
+  readonly column: number;
+  /** Put it back into this tab's column instead, at `row`, if that tab still exists. */
+  readonly stackWith?: TabId;
+  readonly row?: number;
+  /** For a column of its own; out-of-range indices fall back to the default width. */
+  readonly widthIndex?: number;
+  readonly maximized?: boolean;
+}
+
+/**
+ * Inserts `tabId` at a remembered place (e.g. reopening a closed tab) and focuses it: back into
+ * the stack of `stackWith` at `row` when that tab is still around, otherwise as a column of its
+ * own at `column` with the given width.
+ */
+export function insertTab(state: LayoutState, tabId: TabId, placement: TabPlacement): LayoutState {
+  if (findTab(state, tabId)) throw new Error(`duplicate tab id: ${tabId}`);
+  const sibling = placement.stackWith === undefined ? undefined : findTab(state, placement.stackWith);
+  if (sibling) {
+    const col = state.columns[sibling.column]!;
+    const row = Math.min(Math.max(placement.row ?? col.tabs.length, 0), col.tabs.length);
+    return {
+      ...state,
+      columns: replaceAt(state.columns, sibling.column, { ...col, tabs: insertAt(col.tabs, row, tabId), focusedTab: row }),
+      focusedColumn: sibling.column,
+    };
+  }
+  const at = Math.min(Math.max(placement.column, 0), state.columns.length);
+  const widthIndex =
+    placement.widthIndex !== undefined && Number.isInteger(placement.widthIndex) && placement.widthIndex >= 0 && placement.widthIndex < state.widthPresets.length
+      ? placement.widthIndex
+      : state.defaultWidthIndex;
+  const column: Column = { tabs: [tabId], focusedTab: 0, widthIndex, maximized: placement.maximized ?? false };
+  return { ...state, columns: insertAt(state.columns, at, column), focusedColumn: at };
+}
+
+/**
+ * Where `tabId` sits now, as a placement `insertTab` can put it back to: its stack (next to a
+ * neighbour) if it shares a column, otherwise its column index and width. Undefined if unknown.
+ */
+export function placementOf(state: LayoutState, tabId: TabId): TabPlacement | undefined {
+  const pos = findTab(state, tabId);
+  if (!pos) return undefined;
+  const col = state.columns[pos.column]!;
+  if (col.tabs.length > 1) {
+    const neighbour = col.tabs[pos.row === 0 ? 1 : pos.row - 1]!;
+    return { column: pos.column, stackWith: neighbour, row: pos.row, widthIndex: col.widthIndex, maximized: col.maximized };
+  }
+  return { column: pos.column, widthIndex: col.widthIndex, maximized: col.maximized };
+}
+
 /**
  * Closes `tabId` (default: the focused tab). A column left empty is removed; focus then goes
  * to the column that slides into its place (the right neighbour), or the left one at the end.

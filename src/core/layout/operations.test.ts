@@ -13,8 +13,10 @@ import {
   focusTab,
   focusUp,
   focusedTabId,
+  insertTab,
   moveColumnLeft,
   moveColumnRight,
+  placementOf,
   restoreLayout,
   setWidthPresets,
   toggleMaximize,
@@ -295,5 +297,50 @@ describe('setWidthPresets', () => {
 
   it('rejects invalid presets like createLayout', () => {
     assert.throws(() => setWidthPresets(strip('a'), { widthPresets: [] }));
+  });
+});
+
+describe('placementOf / insertTab (reopening a closed tab)', () => {
+  it('puts a single-tab column back where it was, with its width, and focuses it', () => {
+    let s = strip('a', 'b', 'c');
+    s = cycleWidth(focusLeft(s)); // b: 2/3
+    const place = placementOf(s, 'b')!;
+    assert.deepEqual(place, { column: 1, widthIndex: 2, maximized: false });
+    s = closeTab(s, 'b');
+    s = insertTab(s, 'b2', place);
+    assert.deepEqual(shape(s), [['a'], ['b2'], ['c']]);
+    assert.equal(s.columns[1]!.widthIndex, 2);
+    assert.equal(focusedTabId(s), 'b2');
+  });
+
+  it('puts a stacked tab back into its stack, next to the same neighbour', () => {
+    let s = consumeIntoColumn(consumeIntoColumn(focusLeft(focusLeft(strip('a', 'b', 'c'))))); // [a, b, c]
+    s = focusDown(s); // b
+    const place = placementOf(s, 'b')!;
+    assert.equal(place.stackWith, 'a');
+    s = insertTab(closeTab(s, 'b'), 'b2', place);
+    assert.deepEqual(shape(s), [['a', 'b2', 'c']]);
+    assert.equal(focusedTabId(s), 'b2');
+  });
+
+  it('falls back to a column of its own when the stack is gone, clamped to the strip', () => {
+    let s = consumeIntoColumn(focusLeft(strip('a', 'b'))); // [a, b]
+    s = focusDown(s);
+    const place = placementOf(s, 'b')!;
+    s = closeTab(closeTab(s, 'b'), 'a');
+    s = addTab(s, 'x');
+    s = insertTab(s, 'b2', place);
+    assert.deepEqual(shape(s), [['b2'], ['x']]);
+    assert.equal(focusedTabId(s), 'b2');
+  });
+
+  it('clamps a far column index to the end and ignores a stale width', () => {
+    const s = insertTab(strip('a'), 'z', { column: 9, widthIndex: 7 });
+    assert.deepEqual(shape(s), [['a'], ['z']]);
+    assert.equal(s.columns[1]!.widthIndex, s.defaultWidthIndex);
+  });
+
+  it('rejects duplicate ids', () => {
+    assert.throws(() => insertTab(strip('a'), 'a', { column: 0 }), /duplicate/);
   });
 });

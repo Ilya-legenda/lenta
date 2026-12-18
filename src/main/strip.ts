@@ -18,6 +18,9 @@ import { resolveInput } from './url-input.ts';
 import { nextZoom } from './zoom.ts';
 
 
+/** Closed tabs remembered for Mod+Shift+T. */
+const MAX_CLOSED_TABS = 25;
+
 /** How long a config.kdl reload error stays in the bar. */
 const CONFIG_ERROR_MS = 8_000;
 
@@ -113,6 +116,8 @@ export class Strip {
   #configErrorTimer: ReturnType<typeof setTimeout> | undefined;
   /** While true, every view is hidden and the shell draws the overview from snapshots. */
   #overview = false;
+  /** Recently closed tabs, newest last: where they were and what to restore. */
+  #closed: { readonly placement: layout.TabPlacement; readonly saved: SessionTab }[] = [];
   /** Tab the find bar is searching; undefined while find is closed. */
   #findTabId: TabId | undefined;
   /** Called after anything that belongs in the saved session changed (debounced by the caller). */
@@ -342,6 +347,30 @@ export class Strip {
     return tab;
   }
 
+  /**
+   * Remembers a tab being closed for Mod+Shift+T: its place and URL/title/history. Blank new-tab
+   * pages aren't worth reopening; contents the page already destroyed can't be read any more.
+   */
+  #rememberClosed(tab: Tab): void {
+    const placement = layout.placementOf(this.#state, tab.id);
+    if (!placement || (tab.pendingUrl === undefined && tab.view.webContents.isDestroyed())) return;
+    const saved = this.#savedTab(tab);
+    if (saved.url === '' && !saved.history) return;
+    this.#closed = [...this.#closed.slice(1 - MAX_CLOSED_TABS), { placement, saved }];
+  }
+
+  /** Brings back the most recently closed tab where it was, with its history, and focuses it. */
+  #reopenClosedTab(): void {
+    const last = this.#closed.at(-1);
+    if (!last) return;
+    this.#closed = this.#closed.slice(0, -1);
+    const id = this.#newId();
+    this.#createTab(id, { lazy: last.saved }); // loads (with its history) as soon as it's visible
+    this.#state = layout.insertTab(this.#state, id, last.placement);
+    this.#relayout(true);
+    this.#focusWebContents();
+  }
+
   /** What the session (and a discard or a reopen) keeps of a tab: URL, title, back/forward. */
   #savedTab(tab: Tab): SessionTab {
     const history = this.#tabHistory(tab);
@@ -421,6 +450,9 @@ export class Strip {
         if (id !== undefined) this.#removeTab(id);
         return true;
       }
+      case 'reopen-closed-tab':
+        this.#reopenClosedTab();
+        return true;
       case 'edit-url':
         this.#focusUrlField();
         return true;
@@ -484,6 +516,7 @@ export class Strip {
   #removeTab(id: TabId): void {
     const tab = this.#tabs.get(id);
     if (!tab) return;
+    this.#rememberClosed(tab);
     this.#cancelPrompts(tab);
     this.#tabs.delete(id);
     this.#snapshots.delete(id);

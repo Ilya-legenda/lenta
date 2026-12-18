@@ -67,6 +67,7 @@ layout.
 | `Mod+Shift+H` / `Mod+Shift+L` | Move column left / right |
 | `Mod+T` | New tab (new column, focus the address bar) |
 | `Mod+W` | Close tab |
+| `Mod+Shift+T` | Reopen the last closed tab, where it was, with its history |
 | `Mod+E` | Edit the current tab's address |
 | `Mod+R` | Cycle column width (1/3 → 1/2 → 2/3) |
 | `Mod+F` | Maximize / unmaximize column |
@@ -107,7 +108,7 @@ Like in niri, `binds` is the complete list: a key that isn't listed does nothing
 (`H`, `Comma`, `BracketLeft`, `Minus`, `F12`, `Left`, …). Duplicate keys, unknown actions and
 plain letters without a modifier are errors — the previous bindings stay until it's fixed.
 Actions: `focus-column-left/right`, `focus-window-down/up`, `move-column-left/right`, `new-tab`,
-`close-window`, `edit-url`, `switch-preset-column-width`, `maximize-column`,
+`close-window`, `reopen-closed-tab`, `edit-url`, `switch-preset-column-width`, `maximize-column`,
 `consume-window-into-column`, `expel-window-from-column`, `toggle-overview`, `back`, `forward`,
 `reload`, `find`, `zoom-in`, `zoom-out`, `zoom-reset`, `devtools`.
 
