@@ -2,7 +2,8 @@ import { app, BrowserWindow, ipcMain, Menu, session, type WebContents } from 'el
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { IPC } from '../shared/constants.ts';
-import { loadConfig, type Config } from './config.ts';
+import type { Config } from './config.ts';
+import { loadConfig } from './config-file.ts';
 import { Downloads } from './downloads.ts';
 import { carryOverLegacyFiles, LEGACY_APP_NAME } from './legacy.ts';
 import { canPrompt, classifyCheck, classifyRequest, describeDenial, originOf, queryNameToKey, reportedState, type SiteKey } from './permissions.ts';

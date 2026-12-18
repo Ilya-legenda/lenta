@@ -1,0 +1,145 @@
+// config.kdl ↔ Config. Pure (text in, text out); validation stays in config.ts. Unit-tested.
+import { getLocation, InvalidKdlError, parse, type Document, type Node } from '@bgotink/kdl';
+import { DEFAULT_CONFIG, parseConfig, type Config, type ConfigResult } from './config.ts';
+import type { ModKey } from './keybindings.ts';
+
+/** niri-style names for Mod; Option/Cmd/Win spellings are accepted too. */
+const MOD_NAMES: Record<string, ModKey> = {
+  alt: 'alt',
+  option: 'alt',
+  ctrl: 'ctrl',
+  control: 'ctrl',
+  super: 'meta',
+  meta: 'meta',
+  cmd: 'meta',
+  command: 'meta',
+  win: 'meta',
+};
+
+/** Where each validated setting lives in config.kdl, to phrase warnings in the file's terms. */
+const KDL_PATHS: Record<string, string> = {
+  mod: 'input.mod-key',
+  gap: 'layout.gaps',
+  widthPresets: 'layout.preset-column-widths',
+  defaultWidth: 'layout.default-column-width',
+  animationMs: 'animations.duration-ms',
+  searchUrl: 'search-url',
+  discardAfterMinutes: 'tabs.discard-after-minutes',
+};
+
+/** Parses config.kdl text into a validated Config. Never throws; problems become warnings. */
+export function parseConfigKdl(text: string): ConfigResult {
+  let doc: Document;
+  try {
+    doc = parse(text, { storeLocations: true });
+  } catch (error) {
+    if (!(error instanceof InvalidKdlError)) throw error;
+    const details = [...error.flat()].map((e) => (e.start ? `line ${e.start.line}, column ${e.start.column}: ${e.message}` : e.message));
+    return { config: DEFAULT_CONFIG, warnings: details.map((d) => `config.kdl is not valid KDL (${d}); using defaults`) };
+  }
+
+  const raw: Record<string, unknown> = {};
+  const warnings: string[] = [];
+  const unknown = (node: Node, where: string): void => {
+    const line = getLocation(node)?.start.line;
+    warnings.push(`unknown setting "${where}${node.getName()}"${line ? ` (line ${line})` : ''}; ignored`);
+  };
+  const first = (node: Node): unknown => node.getArgument(0);
+
+  for (const node of doc.nodes) {
+    const children = node.children?.nodes ?? [];
+    switch (node.getName()) {
+      case 'input':
+        for (const child of children) {
+          if (child.getName() !== 'mod-key') unknown(child, 'input.');
+          else {
+            const name = first(child);
+            raw['mod'] = typeof name === 'string' ? (MOD_NAMES[name.toLowerCase()] ?? name) : name;
+          }
+        }
+        break;
+      case 'layout':
+        for (const child of children) {
+          const grandchildren = child.children?.nodes ?? [];
+          if (child.getName() === 'gaps') raw['gap'] = first(child);
+          else if (child.getName() === 'preset-column-widths') raw['widthPresets'] = grandchildren.map((p) => proportion(p));
+          else if (child.getName() === 'default-column-width') raw['defaultWidth'] = grandchildren[0] ? proportion(grandchildren[0]) : undefined;
+          else unknown(child, 'layout.');
+        }
+        break;
+      case 'animations':
+        for (const child of children) {
+          if (child.getName() === 'off') raw['animationMs'] = 0;
+          else if (child.getName() === 'duration-ms') raw['animationMs'] = first(child);
+          else unknown(child, 'animations.');
+        }
+        break;
+      case 'search-url':
+        raw['searchUrl'] = first(node);
+        break;
+      case 'tabs':
+        for (const child of children) {
+          if (child.getName() === 'discard-after-minutes') raw['discardAfterMinutes'] = first(child);
+          else unknown(child, 'tabs.');
+        }
+        break;
+      default:
+        unknown(node, '');
+    }
+  }
+
+  const result = parseConfig(raw);
+  const translated = result.warnings.map((w) => {
+    const key = w.slice(0, w.indexOf(':'));
+    return KDL_PATHS[key] ? `${KDL_PATHS[key]}${w.slice(key.length)}` : w;
+  });
+  return { config: result.config, warnings: [...warnings, ...translated] };
+}
+
+/** `proportion 0.5` → 0.5; anything else (e.g. niri's `fixed 800`) is passed on to fail validation. */
+function proportion(node: Node): unknown {
+  return node.getName() === 'proportion' ? node.getArgument(0) : `${node.getName()} (only "proportion" is supported)`;
+}
+
+/** Renders a Config as a commented config.kdl, the way a fresh install gets it. */
+export function renderConfigKdl(config: Config): string {
+  const modName = config.mod === 'alt' ? 'Alt' : config.mod === 'ctrl' ? 'Ctrl' : 'Super';
+  const fraction = (n: number): string => String(Number(n.toFixed(5)));
+  const presets = config.widthPresets.map((p) => `        proportion ${fraction(p)}`).join('\n');
+  const defaultWidth = config.widthPresets[config.defaultWidthIndex] ?? config.widthPresets[0] ?? 0.5;
+  return `// lenta configuration — https://github.com/Ilya-legenda/lenta#configuration
+// Changes apply when you save. KDL syntax, like niri's config.
+
+input {
+    // Modifier for strip navigation: "Alt" (Option on macOS), "Ctrl" or "Super" (Cmd / Win).
+    mod-key "${modName}"
+}
+
+layout {
+    // Gap between columns and tabs, in pixels (0–64).
+    gaps ${config.gap}
+
+    // Widths that Mod+R cycles through, as fractions of the window.
+    preset-column-widths {
+${presets}
+    }
+
+    // Width of new columns (snapped to the nearest preset).
+    default-column-width { proportion ${fraction(defaultWidth)}; }
+}
+
+animations {
+    // Scroll and zoom duration. Replace with \`off\` to disable animations.
+    ${config.animationMs === 0 ? 'off' : `duration-ms ${config.animationMs}`}
+}
+
+// Where text without a dot or with a space goes. %s is the query.
+search-url "${config.searchUrl.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"
+
+tabs {
+    // Unload tabs hidden this long to save memory (0 = never). The focused tab, tabs playing
+    // audio and tabs you typed into in the last 30 minutes are never unloaded.
+    discard-after-minutes ${config.discardAfterMinutes}
+}
+`;
+}

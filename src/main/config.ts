@@ -1,9 +1,6 @@
-// Config file in userData. Node fs only, no Electron imports (unit-tested).
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
+// Config schema, defaults and validation. Pure, no Electron imports (unit-tested). The file
+// itself (config.kdl) is read in config-file.ts / config-kdl.ts.
 import { DEFAULT_MOD, type ModKey } from './keybindings.ts';
-
-export const CONFIG_FILE = 'config.json';
 
 export interface Config {
   readonly mod: ModKey;
@@ -25,17 +22,6 @@ export const DEFAULT_CONFIG: Config = {
   gap: 8,
   widthPresets: [1 / 3, 1 / 2, 2 / 3],
   defaultWidthIndex: 1,
-  searchUrl: 'https://duckduckgo.com/?q=%s',
-  animationMs: 200,
-  discardAfterMinutes: 30,
-};
-
-/** What a fresh config.json contains: human-friendly fractions, like niri's proportions. */
-const DEFAULT_FILE = {
-  mod: 'alt',
-  gap: 8,
-  widthPresets: ['1/3', '1/2', '2/3'],
-  defaultWidth: '1/2',
   searchUrl: 'https://duckduckgo.com/?q=%s',
   animationMs: 200,
   discardAfterMinutes: 30,
@@ -96,27 +82,6 @@ export function parseConfig(raw: unknown): ConfigResult {
   }
 
   return { config: { mod, gap, widthPresets, defaultWidthIndex, searchUrl, animationMs, discardAfterMinutes }, warnings };
-}
-
-/**
- * Reads `config.json` from `dir`. A missing file is created with the defaults so it can be
- * edited; an unreadable or invalid file is left untouched and defaults are used.
- */
-export function loadConfig(dir: string): ConfigResult {
-  const file = path.join(dir, CONFIG_FILE);
-  if (!existsSync(file)) {
-    try {
-      writeFileSync(file, `${JSON.stringify(DEFAULT_FILE, null, 2)}\n`);
-    } catch (error) {
-      return { config: DEFAULT_CONFIG, warnings: [`could not create ${file}: ${String(error)}`] };
-    }
-    return { config: DEFAULT_CONFIG, warnings: [] };
-  }
-  try {
-    return parseConfig(JSON.parse(readFileSync(file, 'utf8')));
-  } catch (error) {
-    return { config: DEFAULT_CONFIG, warnings: [`could not read ${file}: ${String(error)}; using defaults`] };
-  }
 }
 
 /** Accepts 0.5, "0.5" or "1/2"; returns a fraction in (0, 1] or undefined. */

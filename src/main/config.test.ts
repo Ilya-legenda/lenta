@@ -1,9 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-import { CONFIG_FILE, DEFAULT_CONFIG, loadConfig, nearestIndex, parseConfig, parseFraction } from './config.ts';
+import { DEFAULT_CONFIG, nearestIndex, parseConfig, parseFraction } from './config.ts';
 
 describe('parseFraction', () => {
   it('accepts numbers, decimal strings and a/b strings in (0, 1]', () => {
@@ -68,25 +65,5 @@ describe('parseConfig', () => {
 
   it('rejects a non-object', () => {
     assert.equal(parseConfig([1, 2]).warnings.length, 1);
-  });
-});
-
-describe('loadConfig', () => {
-  it('creates an editable default file when missing', () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'niri-config-'));
-    assert.deepEqual(loadConfig(dir), { config: DEFAULT_CONFIG, warnings: [] });
-    const written = JSON.parse(readFileSync(path.join(dir, CONFIG_FILE), 'utf8'));
-    assert.deepEqual(written.widthPresets, ['1/3', '1/2', '2/3']);
-    assert.deepEqual(parseConfig(written), { config: DEFAULT_CONFIG, warnings: [] });
-  });
-
-  it('keeps a broken file untouched and uses defaults', () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'niri-config-'));
-    const file = path.join(dir, CONFIG_FILE);
-    writeFileSync(file, '{ "gap": 4, ');
-    const result = loadConfig(dir);
-    assert.deepEqual(result.config, DEFAULT_CONFIG);
-    assert.match(result.warnings[0]!, /could not read/);
-    assert.equal(readFileSync(file, 'utf8'), '{ "gap": 4, ');
   });
 });

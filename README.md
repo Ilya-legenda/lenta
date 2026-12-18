@@ -97,7 +97,8 @@ in on the selected tab. `Escape` returns to the tab you started from.
 
 ## Configuration
 
-`config.json` is created with the defaults on first launch, in the app's data folder:
+`config.kdl` is created with the defaults and comments on first launch, in the app's data
+folder. The syntax is [KDL](https://kdl.dev), like niri's config:
 
 | OS | Location |
 |----|----------|
@@ -105,32 +106,49 @@ in on the selected tab. `Escape` returns to the tab you started from.
 | Linux | `~/.config/lenta/` |
 | Windows | `%APPDATA%\lenta\` |
 
-```json
-{
-  "mod": "alt",
-  "gap": 8,
-  "widthPresets": ["1/3", "1/2", "2/3"],
-  "defaultWidth": "1/2",
-  "searchUrl": "https://duckduckgo.com/?q=%s",
-  "animationMs": 200,
-  "discardAfterMinutes": 30
+```kdl
+input {
+    mod-key "Alt"          // "Alt" (Option on macOS), "Ctrl" or "Super" (Cmd / Win)
+}
+
+layout {
+    gaps 8
+    preset-column-widths {
+        proportion 0.33333
+        proportion 0.5
+        proportion 0.66667
+    }
+    default-column-width { proportion 0.5; }
+}
+
+animations {
+    duration-ms 200        // or `off`
+}
+
+search-url "https://duckduckgo.com/?q=%s"
+
+tabs {
+    discard-after-minutes 30
 }
 ```
 
 | Setting | Meaning |
 |---------|---------|
-| `mod` | `"alt"` (Option on macOS), `"ctrl"` or `"meta"` (Cmd / Win / Super) |
-| `gap` | Gap between columns and tabs, in px (0–64) |
-| `widthPresets` | Widths cycled by `Mod+R`, as fractions like `"1/3"` or `0.5` |
-| `defaultWidth` | Width of new columns (snapped to the nearest preset) |
-| `searchUrl` | Search engine URL; `%s` is replaced by the query |
-| `animationMs` | Scroll and zoom animation duration (0 turns animation off) |
-| `discardAfterMinutes` | Unload tabs hidden this long to save memory; they reload when shown again (0 = never). The focused tab, tabs playing audio and tabs you typed into in the last 30 minutes are never unloaded |
+| `input.mod-key` | Modifier for strip navigation: `"Alt"` (Option on macOS), `"Ctrl"` or `"Super"` (Cmd / Win) |
+| `layout.gaps` | Gap between columns and tabs, in px (0–64) |
+| `layout.preset-column-widths` | Widths cycled by `Mod+R`, as `proportion` fractions of the window |
+| `layout.default-column-width` | Width of new columns (snapped to the nearest preset) |
+| `animations` | `duration-ms` for scrolling and zooming, or `off` |
+| `search-url` | Search engine URL; `%s` is replaced by the query |
+| `tabs.discard-after-minutes` | Unload tabs hidden this long to save memory; they reload when shown again (0 = never). The focused tab, tabs playing audio and tabs you typed into in the last 30 minutes are never unloaded |
 
-If a setting is invalid, only that setting falls back to its default, and a warning is printed.
-Restart the browser to apply changes. A KDL config, like niri's, is planned.
+If a setting is invalid, only that setting falls back to its default, and a warning names it
+(`layout.gaps: expected …`). Unknown settings are ignored with a warning; a syntax error is
+reported with its line and column, and the defaults are used until it's fixed. An existing
+`config.json` from lenta 0.1.x is converted to `config.kdl` once (kept as `config.json.bak`).
 
-The session is saved next to the config as `session.json`.
+The session (`session.json`) and remembered site permissions (`permissions.json`) are saved next
+to the config.
 
 ## Architecture
 

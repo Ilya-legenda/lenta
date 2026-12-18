@@ -119,24 +119,19 @@ Mod is configurable: default **Option** on macOS, **Alt** elsewhere.
 
 URL field: input with no dot and no space → search engine (configurable, default DuckDuckGo).
 
-## Config (JSON in userData)
+## Config (KDL in userData)
 
-`config.json` (created with defaults on first launch; macOS dev path:
-`~/Library/Application Support/lenta/`):
-
-```json
-{ "mod": "alt", "gap": 8, "widthPresets": ["1/3", "1/2", "2/3"], "defaultWidth": "1/2",
-  "searchUrl": "https://duckduckgo.com/?q=%s", "animationMs": 200, "discardAfterMinutes": 30 }
-```
-
-`mod` ∈ alt|ctrl|meta; fractions accept `"a/b"` or numbers in (0, 1]. Invalid settings fall back
-to their default individually with a console warning; a broken file is never overwritten.
-Read at startup only (restart to apply). `LENTA_USER_DATA` overrides the userData dir
-(tests/smoke scripts use a throwaway profile).
-
-**Rename carry-over** (`main/legacy.ts`): on startup (unless `LENTA_USER_DATA` is set),
-`config.json` and `session.json` are copied from the old `niri-browser` userData folder if the
-new one doesn't have them. Chromium profile data (cookies, storage) is not carried over.
+`config.kdl` (niri-style KDL v2, parsed with `@bgotink/kdl` — the app's only runtime
+dependency, bundled by esbuild). `config-kdl.ts` maps the document onto the raw object that
+`config.ts`'s `parseConfig` validates (single source of validation) and renders a commented
+default file; `config-file.ts` finds/creates it. Nodes: `input { mod-key "Alt"|"Ctrl"|"Super" }`
+(Option/Cmd/Win spellings accepted), `layout { gaps N; preset-column-widths { proportion X… };
+default-column-width { proportion X; } }`, `animations { duration-ms N | off }`,
+`search-url "…%s…"`, `tabs { discard-after-minutes N }`. Warnings use KDL paths
+(`layout.gaps: …`); unknown nodes warn with their line; a syntax error warns with line/column
+and uses defaults; an invalid file is never overwritten. A legacy `config.json` (≤ 0.1.1) is
+converted once (→ `config.json.bak`); a broken one is left alone. `LENTA_USER_DATA` overrides
+the userData dir (tests/smoke scripts use a throwaway profile).
 
 ## Session
 
@@ -304,5 +299,5 @@ inside electron-builder's tooling; production deps are clean.
   `overviewPick`; main does `focusTab` + an un-animated relayout. Enter / click / Mod+O commit
   the selection; Escape returns to the tab focused at open. Other Mod actions are swallowed
   while the overview is open so the two states can't diverge.
-- Pure, unit-tested pieces of `main/` (`keybindings.ts`, `animator.ts`, `url-input.ts`, `config.ts`, `session.ts`) take no Electron imports;
+- Pure, unit-tested pieces of `main/` (`keybindings.ts`, `animator.ts`, `url-input.ts`, `config*.ts`, `session.ts`) take no Electron imports;
   the animator gets an injected clock/scheduler.
