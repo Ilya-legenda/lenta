@@ -1,6 +1,7 @@
 import * as layout from '../core/layout/index.ts';
 import type { Layout, LayoutState, TabId, TabRect } from '../core/layout/index.ts';
 import type { OverviewPayload } from '../shared/shell-api.ts';
+import { matchesQuery } from './tab-search.ts';
 
 const PADDING = 32;
 const MIN_SCALE = 0.1;
@@ -17,6 +18,7 @@ export class Overview {
   readonly #strip: HTMLElement;
   readonly #title: HTMLElement;
   readonly #url: HTMLElement;
+  readonly #search: HTMLInputElement;
   readonly #onPick: (id: TabId) => void;
   readonly #tiles = new Map<TabId, HTMLElement>();
   #payload: OverviewPayload | undefined;
@@ -26,13 +28,17 @@ export class Overview {
   #tx = 0;
   #ty = 0;
   #closing = false;
+  /** Search query; tiles that don't match are dimmed and skipped by the arrows. */
+  #query = '';
 
   constructor(root: HTMLElement, onPick: (id: TabId) => void) {
     this.#root = root;
     this.#strip = root.querySelector<HTMLElement>('.ov-strip')!;
     this.#title = root.querySelector<HTMLElement>('.ov-title')!;
     this.#url = root.querySelector<HTMLElement>('.ov-url')!;
+    this.#search = root.querySelector<HTMLInputElement>('.ov-search')!;
     this.#onPick = onPick;
+    this.#search.addEventListener('input', () => this.#setQuery(this.#search.value));
     window.addEventListener('resize', () => {
       if (this.isOpen && !this.#closing) this.#fit(false);
     });
@@ -55,6 +61,18 @@ export class Overview {
     this.#strip.getBoundingClientRect(); // commit the start transform before transitioning
     this.#fit(true, true);
     this.#select(payload.state);
+    this.#query = '';
+    this.#search.value = '';
+    this.#search.hidden = true;
+    if (payload.startSearch) this.startSearch();
+  }
+
+  /** Shows the search field and puts the cursor in it (Mod+/, or `/` inside the overview). */
+  startSearch(): void {
+    if (!this.isOpen || this.#closing) return;
+    this.#search.hidden = false;
+    this.#search.focus();
+    this.#search.select();
   }
 
   /** Zooms back in on the selection (or the originally focused tab if `cancel`), then picks it. */
@@ -62,6 +80,8 @@ export class Overview {
     const payload = this.#payload;
     if (!payload || this.#closing) return;
     this.#closing = true;
+    this.#search.blur();
+    this.#search.hidden = true;
     const target = cancel ? payload.state : this.#selection!;
     const id = layout.focusedTabId(target);
     const { scrollOffset } = layout.computeLayout(target, payload.viewportW, payload.viewportH, payload.gap);
@@ -77,7 +97,13 @@ export class Overview {
 
   /** Handles a keydown while open; returns true if it was consumed. */
   handleKey(event: KeyboardEvent): boolean {
-    if (!this.#selection || this.#closing || event.altKey || event.metaKey || event.ctrlKey) return false;
+    if (!this.#selection || this.#closing) return false;
+    if (document.activeElement === this.#search) return this.#handleSearchKey(event);
+    if (event.altKey || event.metaKey || event.ctrlKey) return false;
+    if (event.key === '/') {
+      this.startSearch();
+      return true;
+    }
     const moves: Record<string, (state: LayoutState) => LayoutState> = {
       ArrowLeft: layout.focusLeft,
       KeyH: layout.focusLeft,
@@ -102,6 +128,64 @@ export class Overview {
       return true;
     }
     return false;
+  }
+
+  /**
+   * Keys while typing a search: letters go into the field; arrows / Tab step through matching
+   * tabs; Enter opens the selected match; Escape clears the query, then closes the overview.
+   */
+  #handleSearchKey(event: KeyboardEvent): boolean {
+    if (event.isComposing) return false;
+    const back = event.key === 'ArrowLeft' || event.key === 'ArrowUp' || (event.key === 'Tab' && event.shiftKey);
+    const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown' || (event.key === 'Tab' && !event.shiftKey);
+    if (back || forward) {
+      this.#step(back ? -1 : 1);
+      return true;
+    }
+    if (event.key === 'Enter') {
+      const id = this.#selection && layout.focusedTabId(this.#selection);
+      if (id !== undefined && this.#matches().includes(id)) this.close();
+      return true;
+    }
+    if (event.key === 'Escape') {
+      if (this.#query) {
+        this.#search.value = '';
+        this.#setQuery('');
+      } else {
+        this.close(true);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  /** Tabs matching the query, in strip order (column by column, top to bottom). */
+  #matches(): TabId[] {
+    const payload = this.#payload;
+    if (!payload || !this.#layout) return [];
+    return this.#layout.tabs
+      .map((rect) => rect.tabId)
+      .filter((id) => matchesQuery(this.#query, payload.tabs[id]?.title ?? '', payload.tabs[id]?.url ?? ''));
+  }
+
+  #setQuery(query: string): void {
+    this.#query = query;
+    const matches = this.#matches();
+    const matching = new Set(matches);
+    for (const [id, tile] of this.#tiles) tile.classList.toggle('dim', query.trim() !== '' && !matching.has(id));
+    const selected = this.#selection && layout.focusedTabId(this.#selection);
+    if (this.#selection && matches.length > 0 && (selected === undefined || !matching.has(selected))) {
+      this.#select(layout.focusTab(this.#selection, matches[0]!));
+    }
+  }
+
+  /** Moves the selection to the previous / next matching tab, wrapping around. */
+  #step(direction: 1 | -1): void {
+    const matches = this.#matches();
+    if (!this.#selection || matches.length === 0) return;
+    const current = matches.indexOf(layout.focusedTabId(this.#selection) ?? '');
+    const next = current === -1 ? (direction > 0 ? 0 : matches.length - 1) : (current + direction + matches.length) % matches.length;
+    this.#select(layout.focusTab(this.#selection, matches[next]!));
   }
 
   #renderTiles(payload: OverviewPayload, computed: Layout): void {

@@ -74,6 +74,7 @@ layout.
 | `Mod+,` | Consume the next column's top tab into the focused column |
 | `Mod+.` | Expel the focused tab into its own column |
 | `Mod+O` | Toggle overview |
+| `Mod+/` | Search tabs: overview with a search field |
 | `Mod+[` / `Mod+]` | Back / forward |
 | `Mod+Shift+R` | Reload |
 
@@ -109,13 +110,15 @@ Like in niri, `binds` is the complete list: a key that isn't listed does nothing
 plain letters without a modifier are errors — the previous bindings stay until it's fixed.
 Actions: `focus-column-left/right`, `focus-window-down/up`, `move-column-left/right`, `new-tab`,
 `close-window`, `reopen-closed-tab`, `edit-url`, `switch-preset-column-width`, `maximize-column`,
-`consume-window-into-column`, `expel-window-from-column`, `toggle-overview`, `back`, `forward`,
+`consume-window-into-column`, `expel-window-from-column`, `toggle-overview`, `search-tabs`, `back`, `forward`,
 `reload`, `find`, `zoom-in`, `zoom-out`, `zoom-reset`, `devtools`.
 
 **Address bar:** `Enter` loads, `Escape` returns to the page. Text without a dot, or with a
 space, goes to the search engine. `localhost:3000` is treated as an address.
 
-**Overview:** arrow keys or `h` `j` `k` `l` move the selection. `Enter`, a click or `Mod+O` zooms
+**Overview:** arrow keys or `h` `j` `k` `l` move the selection; `/` starts a search (or open it
+with `Mod+/`): tabs whose title or address don't match fade out, arrows and `Tab` step through
+the matches, `Escape` clears the search. `Enter`, a click or `Mod+O` zooms
 in on the selected tab. `Escape` returns to the tab you started from.
 
 ## Configuration

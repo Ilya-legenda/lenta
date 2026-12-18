@@ -278,6 +278,7 @@ window.shell.onOverviewOpen((payload) => {
   overview.open(payload);
 });
 window.shell.onOverviewClose(() => overview.close());
+window.shell.onOverviewSearch(() => overview.startSearch());
 
 document.addEventListener('keydown', (event) => {
   if (overview.isOpen && overview.handleKey(event)) event.preventDefault();

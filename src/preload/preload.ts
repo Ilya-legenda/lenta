@@ -19,6 +19,9 @@ const api: ShellApi = {
   onOverviewClose(listener) {
     ipcRenderer.on(IPC.overviewClose, () => listener());
   },
+  onOverviewSearch(listener) {
+    ipcRenderer.on(IPC.overviewSearch, () => listener());
+  },
   overviewPick(tabId) {
     ipcRenderer.send(IPC.overviewPick, tabId);
   },

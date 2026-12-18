@@ -305,6 +305,30 @@ body {
   font-size: calc(13px / var(--ov-scale, 1));
 }
 
+.ov-search {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(420px, calc(100% - 32px));
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--field-bg);
+  color: var(--fg);
+  font: inherit;
+  outline: none;
+}
+
+.ov-search[hidden] {
+  display: none;
+}
+
+.ov-tile.dim {
+  opacity: 0.2;
+}
+
 .ov-label {
   position: absolute;
   left: 0;

@@ -433,6 +433,11 @@ export class Strip {
       else void this.#openOverview();
       return true;
     }
+    if (action === 'search-tabs') {
+      if (this.#overview) this.#win.webContents.send(IPC.overviewSearch);
+      else void this.#openOverview(true);
+      return true;
+    }
     // The overview owns selection while open; swallow everything else so state can't diverge.
     if (this.#overview) return true;
     const op = LAYOUT_ACTIONS[action];
@@ -546,7 +551,7 @@ export class Strip {
     this.#focusWebContents();
   }
 
-  async #openOverview(): Promise<void> {
+  async #openOverview(startSearch = false): Promise<void> {
     if (this.#overview || this.#state.columns.length === 0) return;
     this.#overview = true;
     // Fresh shots of every still-visible tab (on screen + pre-warmed neighbours), within budget.
@@ -570,6 +575,7 @@ export class Strip {
       viewOffset: this.#animator.value,
       animationMs: this.#config.animationMs,
       tabs,
+      startSearch,
     };
     this.#win.webContents.send(IPC.overviewOpen, payload);
   }

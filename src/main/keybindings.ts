@@ -21,6 +21,7 @@ export type Action =
   | 'consume-into-column'
   | 'expel-from-column'
   | 'toggle-overview'
+  | 'search-tabs'
   | 'back'
   | 'forward'
   | 'reload'
@@ -77,6 +78,7 @@ export const BINDINGS: readonly Binding[] = [
   { code: 'Comma', mods: ['mod'], action: 'consume-into-column' },
   { code: 'Period', mods: ['mod'], action: 'expel-from-column' },
   { code: 'KeyO', mods: ['mod'], action: 'toggle-overview' },
+  { code: 'Slash', mods: ['mod'], action: 'search-tabs' },
   { code: 'BracketLeft', mods: ['mod'], action: 'back' },
   { code: 'BracketRight', mods: ['mod'], action: 'forward' },
   { code: 'KeyR', mods: ['mod', 'shift'], action: 'reload' },

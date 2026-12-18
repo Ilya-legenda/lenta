@@ -287,6 +287,12 @@ inside electron-builder's tooling; production deps are clean.
 - **Tabs:** new tab = bundled `renderer/newtab.html` (URL bar shows it as empty) + URL field
   focused. Closing the last tab opens a new-tab page instead of quitting. A tab whose contents
   get destroyed (page `window.close()`) is removed from the layout.
+- **Tab search** (Mod+/, `search-tabs`; or `/` inside the overview): the overview opens with a
+  search field (`OverviewPayload.startSearch`, or IPC `overviewSearch` if already open). Matching
+  (`renderer/tab-search.ts`): every word in title or URL, case-insensitive. Non-matching tiles get
+  `.dim`; the selection jumps to the first match; arrows / Tab step through matches in strip
+  order; Enter opens a matching selection; Escape clears the query, then cancels. Plain hjkl stay
+  navigation outside the search field.
 - **Reopen closed tab** (Mod+Shift+T, `reopen-closed-tab`): `#removeTab` remembers up to 25
   closed tabs as `{ placement: placementOf(...), saved: #savedTab(...) }` (blank new tabs and
   page-destroyed contents are skipped). Reopening creates a lazy tab from `saved` (so history is

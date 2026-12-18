@@ -15,6 +15,7 @@ export const IPC = {
   focusUrl: 'shell:focus-url',
   overviewOpen: 'shell:overview-open',
   overviewClose: 'shell:overview-close',
+  overviewSearch: 'shell:overview-search',
   findOpen: 'shell:find-open',
   findClose: 'shell:find-close',
   findResult: 'shell:find-result',

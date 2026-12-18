@@ -27,6 +27,7 @@ const ACTIONS: Record<string, Action> = {
   'expel-from-column': 'expel-from-column',
   'expel-window-from-column': 'expel-from-column',
   'toggle-overview': 'toggle-overview',
+  'search-tabs': 'search-tabs',
   back: 'back',
   forward: 'forward',
   reload: 'reload',
@@ -54,6 +55,7 @@ const PREFERRED_NAME: Record<Action, string> = {
   'consume-into-column': 'consume-window-into-column',
   'expel-from-column': 'expel-window-from-column',
   'toggle-overview': 'toggle-overview',
+  'search-tabs': 'search-tabs',
   back: 'back',
   forward: 'forward',
   reload: 'reload',
@@ -254,7 +256,7 @@ const CHEAT_SHEET: readonly { actions: readonly (readonly [Action, string])[]; t
   { actions: [['edit-url', 'edit address']], together: 'edit address' },
   { actions: [['cycle-width', 'cycle width'], ['toggle-maximize', 'maximize']], together: 'cycle width / maximize' },
   { actions: [['consume-into-column', 'stack into column'], ['expel-from-column', 'take out of column']], together: 'stack into / out of column' },
-  { actions: [['toggle-overview', 'overview']], together: 'overview' },
+  { actions: [['toggle-overview', 'overview'], ['search-tabs', 'search tabs']], together: 'overview / search tabs' },
   { actions: [['find', 'find in page']], together: 'find in page' },
 ];
 

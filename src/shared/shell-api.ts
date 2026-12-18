@@ -46,6 +46,8 @@ export interface OverviewPayload {
   readonly viewOffset: number;
   readonly animationMs: number;
   readonly tabs: Readonly<Record<TabId, OverviewTab>>;
+  /** Opened with Mod+/: start with the search field focused. */
+  readonly startSearch: boolean;
 }
 
 /** Find-in-page progress for the focused tab. */
@@ -106,6 +108,8 @@ export interface ShellApi {
   onOverviewOpen(listener: (payload: OverviewPayload) => void): void;
   /** Main asks the overview to close, committing the current selection (Mod+O). */
   onOverviewClose(listener: () => void): void;
+  /** Mod+/ while the overview is already open: focus its search field. */
+  onOverviewSearch(listener: () => void): void;
   /** The overview finished zooming back in on `tabId`: focus it and show live views again. */
   overviewPick(tabId: TabId): void;
   /** Main asks the find bar to open and take focus (Cmd/Ctrl+F). */
