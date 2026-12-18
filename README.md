@@ -175,6 +175,16 @@ your mail or phone app. When a site wants more, a bar under the top bar asks you
   forget them.
 - Denied requests are logged with the site's origin only.
 
+## Known limitations
+
+- **Signing in to a Google account (Gmail, Drive, YouTube) doesn't work in lenta for now.** Google
+  refuses sign-in from Electron-based browsers ("This browser or app may not be secure") — a
+  common limitation, not specific to lenta. When that page appears, lenta offers to open the
+  page you were going to in your default browser. "Sign in with Google" on other sites may
+  work.
+- Until you decide on a permission, sites that only *check* it see "prompt"; cross-origin
+  iframes and service workers still see "denied" (an Electron limitation).
+
 ## Not yet
 
 Bookmarks, history UI, extensions, sync, downloads UI, multiple windows and a settings UI are

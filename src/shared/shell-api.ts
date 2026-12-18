@@ -73,14 +73,22 @@ export interface SitePermissionsInfo {
   readonly permissions: readonly { readonly key: string; readonly decision: 'allow' | 'block' }[];
 }
 
-/** A site asking the focused tab's user for a permission. */
-export interface PermissionPrompt {
-  readonly id: number;
-  /** Shown to the user: host for https, full origin otherwise. */
-  readonly site: string;
-  /** "use your camera and microphone", … */
-  readonly request: string;
-}
+/** What the bar under the top bar shows for the focused tab. */
+export type Bar =
+  /** A site asking for a permission. */
+  | {
+      readonly kind: 'permission';
+      readonly id: number;
+      /** Shown to the user: host for https, full origin otherwise. */
+      readonly site: string;
+      /** "use your camera and microphone", … */
+      readonly request: string;
+    }
+  /** Google refused to sign in here: offer to continue in the default browser. */
+  | { readonly kind: 'signin-elsewhere'; readonly id: number };
+
+/** open = continue in the default browser; dismiss = hide the notice. */
+export type NoticeChoice = 'open' | 'dismiss';
 
 /** once = this request only; always / block = remembered for the site; dismiss = no, not remembered. */
 export type PermissionChoice = 'once' | 'always' | 'block' | 'dismiss';
@@ -110,9 +118,10 @@ export interface ShellApi {
   onDownload(listener: (info: DownloadInfo) => void): void;
   /** Show a finished download in Finder / Explorer / the file manager. */
   revealDownload(id: number): void;
-  /** The prompt to show for the focused tab, or null to hide the permission bar. */
-  onPermissionPrompt(listener: (prompt: PermissionPrompt | null) => void): void;
+  /** What the bar under the top bar shows for the focused tab, or null to hide it. */
+  onBar(listener: (bar: Bar | null) => void): void;
   decidePermission(id: number, choice: PermissionChoice): void;
+  answerNotice(id: number, choice: NoticeChoice): void;
   /** Forget every remembered permission decision for a site. */
   resetSitePermissions(origin: string): void;
   /** Load what the user typed into the focused tab. */

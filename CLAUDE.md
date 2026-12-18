@@ -228,6 +228,16 @@ inside electron-builder's tooling; production deps are clean.
 - **User agent:** `app.userAgentFallback` has the `Electron/x` and `lenta/x` tokens
   stripped (`main/user-agent.ts`) so sites see plain Chrome. Client Hints brands still say
   "Chromium" (not "Google Chrome").
+- **Google sign-in: not supported, by decision — no fingerprint spoofing.** accounts.google.com
+  blocks Electron browsers at the identifier step ("This browser or app may not be secure"),
+  before any account lookup. Diagnosed 2026-12-18 with a reserved test address: a Firefox
+  identity (UA, hidden `userAgentData`/`vendor`) and a Chrome UA with hidden `userAgentData`
+  were both blocked; Electron sends no `Sec-CH-UA*` headers at all and `window.chrome` differs
+  from real Chrome. Third-party OAuth popups ("Sign in with Google" on Notion) passed the
+  identifier step. lenta stays an honest Chrome UA everywhere and instead shows a notice on
+  the block page (`main/google-signin.ts` → `Tab.notice`, also on `did-navigate-in-page`
+  because the sign-in is a SPA) offering `shell.openExternal(continue URL)`. The bar under the
+  top bar shows a `Bar` = permission prompt (priority) | sign-in notice.
 - **Permissions** (`main/permissions.ts` policy, `main/site-permissions.ts` store, wired in
   `main.ts` on `session.defaultSession`): `classifyRequest` → always allowed
   (`clipboard-sanitized-write`, `fullscreen`, `mailto:`/`tel:` links), always denied (devices,

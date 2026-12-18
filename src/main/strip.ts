@@ -1,13 +1,14 @@
-import { screen, WebContentsView, type BrowserWindow, type Rectangle, type WebContents } from 'electron';
+import { shell as electronShell, screen, WebContentsView, type BrowserWindow, type Rectangle, type WebContents } from 'electron';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as layout from '../core/layout/index.ts';
 import type { ColumnSpec, Layout, LayoutState, TabId } from '../core/layout/index.ts';
 import { IPC, PROMPT_BAR_HEIGHT, TOPBAR_HEIGHT } from '../shared/constants.ts';
-import type { OverviewPayload, OverviewTab, PermissionChoice, PermissionPrompt, ScreenRect, ShellState } from '../shared/shell-api.ts';
+import type { Bar, NoticeChoice, OverviewPayload, OverviewTab, PermissionChoice, ScreenRect, ShellState } from '../shared/shell-api.ts';
 import { Animator } from './animator.ts';
 import { nearestIndex, type Config } from './config.ts';
 import { discardCheckIntervalMs, shouldDiscard } from './discard.ts';
+import { googleSignInBlockTarget } from './google-signin.ts';
 import { describeKeys, originOf, type SiteKey } from './permissions.ts';
 import type { SitePermissions } from './site-permissions.ts';
 import { matchAction, type Action } from './keybindings.ts';
@@ -73,6 +74,8 @@ interface Tab {
   lastTypedAt: number | undefined;
   /** Permission requests waiting for an answer, oldest first; shown while the tab is focused. */
   prompts: PendingPrompt[];
+  /** Google refused to sign in on this page: offer to open `url` in the default browser. */
+  notice: { readonly id: number; readonly url: string } | undefined;
 }
 
 interface PendingPrompt {
@@ -110,9 +113,10 @@ export class Strip {
   onSessionChange: (() => void) | undefined;
 
   readonly #sites: SitePermissions;
-  #nextPromptId = 1;
-  /** The prompt currently in the permission bar (also decides the extra top inset). */
-  #shownPromptId: number | undefined;
+  /** Ids for bar contents (permission prompts and notices share them). */
+  #nextBarId = 1;
+  /** What the bar currently shows (also decides the extra top inset). */
+  #shownBarId: number | undefined;
 
   constructor(win: BrowserWindow, config: Config, sites: SitePermissions) {
     this.#win = win;
@@ -137,6 +141,7 @@ export class Strip {
     shell.ipc.on(IPC.cancelEdit, () => this.#focusWebContents());
     shell.ipc.on(IPC.overviewPick, (_event, id: TabId) => this.#closeOverview(id));
     shell.ipc.on(IPC.permissionDecision, (_event, id: number, choice: PermissionChoice) => this.#decide(id, choice));
+    shell.ipc.on(IPC.noticeAnswer, (_event, id: number, choice: NoticeChoice) => this.#answerNotice(id, choice));
     shell.ipc.on(IPC.sitePermissionsReset, (_event, origin: string) => {
       this.#sites.forget(origin);
       this.#pushShellState();
@@ -273,10 +278,18 @@ export class Strip {
       const tab = this.#currentTab(id, contents);
       if (tab && url !== CRASHED_URL) tab.crashedUrl = undefined;
       // ...and a new page can't inherit the previous page's pending permission questions.
-      if (tab) this.#cancelPrompts(tab);
+      if (tab) {
+        this.#cancelPrompts(tab);
+        this.#updateNotice(tab, url);
+      }
       pageChanged();
     });
-    contents.on('did-navigate-in-page', pageChanged);
+    // Google's sign-in is a single-page app: it reaches its block page without a full navigation.
+    contents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
+      const tab = this.#currentTab(id, contents);
+      if (tab && isMainFrame) this.#updateNotice(tab, url);
+      pageChanged();
+    });
     contents.on('did-start-loading', pushShellState);
     contents.on('did-stop-loading', () => {
       pushShellState();
@@ -319,6 +332,7 @@ export class Strip {
       crashedUrl: undefined,
       lastTypedAt: undefined,
       prompts: [],
+      notice: undefined,
     };
     this.#tabs.set(id, tab);
     return tab;
@@ -480,7 +494,7 @@ export class Strip {
     await Promise.race([Promise.all(visible), delay(OVERVIEW_CAPTURE_BUDGET_MS)]);
     if (!this.#overview || this.#win.isDestroyed()) return;
 
-    this.#syncPrompt(); // no permission bar over the overview
+    this.#syncBar(); // no bar over the overview
     this.#applyFrame(this.#animator.value); // hides every view and the ring
     this.#win.webContents.focus();
     const { width, height } = this.#viewport();
@@ -609,7 +623,7 @@ export class Strip {
     const tab = [...this.#tabs.values()].find((t) => t.view.webContents === contents);
     if (!tab) return Promise.resolve(false);
     return new Promise((resolve) => {
-      tab.prompts.push({ id: this.#nextPromptId++, origin, keys, resolve });
+      tab.prompts.push({ id: this.#nextBarId++, origin, keys, resolve });
       this.#pushShellState(); // minimap marker + permission bar if this tab is focused
     });
   }
@@ -631,7 +645,7 @@ export class Strip {
         return false;
       });
       this.#pushShellState();
-      if (this.#shownPromptId === undefined) this.#focusWebContents();
+      if (this.#shownBarId === undefined) this.#focusWebContents();
       return;
     }
   }
@@ -644,16 +658,40 @@ export class Strip {
     this.#pushShellState();
   }
 
-  /** Shows the focused tab's oldest question (or nothing) and makes room for the bar. */
-  #syncPrompt(): void {
+  /** Shows the "continue in the default browser" notice on Google's sign-in block page. */
+  #updateNotice(tab: Tab, url: string): void {
+    const target = googleSignInBlockTarget(url);
+    if (target === undefined) tab.notice = undefined;
+    else if (tab.notice?.url !== target) tab.notice = { id: this.#nextBarId++, url: target };
+  }
+
+  #answerNotice(id: number, choice: NoticeChoice): void {
+    const tab = [...this.#tabs.values()].find((t) => t.notice?.id === id);
+    if (!tab?.notice) return;
+    const { url } = tab.notice;
+    tab.notice = undefined;
+    // Only ever http(s) (see googleSignInBlockTarget); the default browser finishes the sign-in.
+    if (choice === 'open' && /^https?:/.test(url)) void electronShell.openExternal(url);
+    this.#pushShellState();
+    this.#focusWebContents();
+  }
+
+  /**
+   * Shows the focused tab's oldest permission question, else its sign-in notice, else nothing,
+   * and makes room for the bar.
+   */
+  #syncBar(): void {
     const id = layout.focusedTabId(this.#state);
-    const prompt = this.#overview || id === undefined ? undefined : this.#tabs.get(id)?.prompts[0];
-    if (prompt?.id === this.#shownPromptId) return;
-    const hadBar = this.#shownPromptId !== undefined;
-    this.#shownPromptId = prompt?.id;
-    const message: PermissionPrompt | null = prompt ? { id: prompt.id, site: displaySite(prompt.origin), request: describeKeys(prompt.keys) } : null;
-    this.#win.webContents.send(IPC.permissionPrompt, message);
-    if (hadBar !== (prompt !== undefined)) this.#relayout(false);
+    const tab = this.#overview || id === undefined ? undefined : this.#tabs.get(id);
+    const prompt = tab?.prompts[0];
+    let bar: Bar | null = null;
+    if (prompt) bar = { kind: 'permission', id: prompt.id, site: displaySite(prompt.origin), request: describeKeys(prompt.keys) };
+    else if (tab?.notice) bar = { kind: 'signin-elsewhere', id: tab.notice.id };
+    if (bar?.id === this.#shownBarId) return;
+    const hadBar = this.#shownBarId !== undefined;
+    this.#shownBarId = bar?.id;
+    this.#win.webContents.send(IPC.bar, bar);
+    if (hadBar !== (bar !== null)) this.#relayout(false);
   }
 
   /** Remembered decisions for the tab's site (http/https only), for the top-bar indicator. */
@@ -665,7 +703,7 @@ export class Strip {
   }
 
   #topInset(): number {
-    return TOPBAR_HEIGHT + (this.#shownPromptId !== undefined ? PROMPT_BAR_HEIGHT : 0);
+    return TOPBAR_HEIGHT + (this.#shownBarId !== undefined ? PROMPT_BAR_HEIGHT : 0);
   }
 
   #focusUrlField(): void {
@@ -795,7 +833,7 @@ export class Strip {
       this.#lastShellState = key;
       this.#win.webContents.send(IPC.state, state);
     }
-    this.#syncPrompt();
+    this.#syncBar();
   }
 
   #focusedContents(): WebContents | undefined {

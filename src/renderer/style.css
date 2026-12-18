@@ -188,7 +188,7 @@ body {
   }
 }
 
-#permission-bar {
+#bar {
   position: fixed;
   top: var(--topbar-height);
   left: 0;
@@ -202,18 +202,23 @@ body {
   border-top: 1px solid var(--field-bg);
 }
 
-#permission-bar[hidden] {
+#bar[hidden] {
   display: none;
 }
 
-.perm-text {
+.bar-text {
   flex: 1;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-#permission-bar button {
+.bar-actions {
+  display: flex;
+  gap: 8px;
+}
+
+#bar button {
   padding: 4px 12px;
   border: 1px solid var(--field-bg);
   border-radius: 6px;
@@ -223,11 +228,11 @@ body {
   cursor: pointer;
 }
 
-#permission-bar button[data-choice='always'] {
+#bar button.primary {
   border-color: var(--accent);
 }
 
-#permission-bar button.perm-dismiss {
+#bar button.dismiss {
   padding: 4px 8px;
   border-color: transparent;
   background: transparent;

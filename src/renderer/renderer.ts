@@ -1,6 +1,6 @@
 import './style.css';
 import { FOCUS_RING_WIDTH, PROMPT_BAR_HEIGHT, TOPBAR_HEIGHT } from '../shared/constants.ts';
-import type { PermissionChoice, ShellApi, ShellState } from '../shared/shell-api.ts';
+import type { Bar, NoticeChoice, PermissionChoice, ShellApi, ShellState } from '../shared/shell-api.ts';
 import { Overview } from './overview.ts';
 
 declare global {
@@ -151,23 +151,52 @@ downloadButton.addEventListener('click', () => {
 });
 
 // ---------------------------------------------------------------------------------------------
-// Permission bar: main shows the focused tab's oldest question; the tab views move down meanwhile.
+// Bar under the top bar: a permission question or the Google sign-in notice for the focused tab.
+// The tab views move down while it's shown.
 
-const permissionBar = document.getElementById('permission-bar')!;
-let shownPrompt: number | undefined;
+const bar = document.getElementById('bar')!;
+const barText = bar.querySelector<HTMLElement>('.bar-text')!;
+const barActions = bar.querySelector<HTMLElement>('.bar-actions')!;
+let shownBar: Bar | null = null;
 
-window.shell.onPermissionPrompt((prompt) => {
-  shownPrompt = prompt?.id;
-  permissionBar.hidden = prompt === null;
-  if (!prompt) return;
-  permissionBar.querySelector('.perm-site')!.textContent = prompt.site;
-  permissionBar.querySelector('.perm-request')!.textContent = prompt.request;
+function barButton(label: string, choice: string, className = ''): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = label;
+  button.dataset['choice'] = choice;
+  button.className = className;
+  if (choice === 'dismiss') {
+    button.title = 'Not now';
+    button.setAttribute('aria-label', 'Not now');
+  }
+  return button;
+}
+
+window.shell.onBar((next) => {
+  shownBar = next;
+  bar.hidden = next === null;
+  if (!next) return;
+  if (next.kind === 'permission') {
+    const site = document.createElement('strong');
+    site.textContent = next.site;
+    barText.replaceChildren(site, ` wants to ${next.request}`);
+    barActions.replaceChildren(
+      barButton('Allow once', 'once'),
+      barButton('Always allow', 'always', 'primary'),
+      barButton('Block', 'block'),
+      barButton('×', 'dismiss', 'dismiss'),
+    );
+  } else {
+    barText.textContent = "Google doesn't allow signing in to lenta yet. Open in your default browser?";
+    barActions.replaceChildren(barButton('Open in default browser', 'open', 'primary'), barButton('×', 'dismiss', 'dismiss'));
+  }
 });
 
-permissionBar.addEventListener('click', (event) => {
+bar.addEventListener('click', (event) => {
   const choice = (event.target as HTMLElement).closest<HTMLButtonElement>('button')?.dataset['choice'];
-  if (shownPrompt === undefined || !choice) return;
-  window.shell.decidePermission(shownPrompt, choice as PermissionChoice);
+  if (!shownBar || !choice) return;
+  if (shownBar.kind === 'permission') window.shell.decidePermission(shownBar.id, choice as PermissionChoice);
+  else window.shell.answerNotice(shownBar.id, choice as NoticeChoice);
 });
 
 // ---------------------------------------------------------------------------------------------
