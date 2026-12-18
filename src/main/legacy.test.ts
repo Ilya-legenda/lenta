@@ -33,6 +33,14 @@ describe('carryOverLegacyFiles', () => {
     assert.equal(readFileSync(path.join(newDir, 'session.json'), 'utf8'), 'new');
   });
 
+  it('does not bring config.json back once it has been converted to config.kdl', () => {
+    const { oldDir, newDir } = dirs();
+    writeFileSync(path.join(oldDir, 'config.json'), '{"gap":4}');
+    writeFileSync(path.join(oldDir, 'session.json'), '{"version":1}');
+    writeFileSync(path.join(newDir, 'config.kdl'), 'layout { gaps 8; }');
+    assert.deepEqual(carryOverLegacyFiles(oldDir, newDir), ['session.json']);
+  });
+
   it('does nothing without an old folder, or when both are the same folder', () => {
     const { oldDir, newDir } = dirs();
     assert.deepEqual(carryOverLegacyFiles(path.join(oldDir, 'missing'), newDir), []);
