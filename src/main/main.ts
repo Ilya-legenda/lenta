@@ -8,7 +8,7 @@ import { carryOverLegacyFiles, LEGACY_APP_NAME } from './legacy.ts';
 import { canPrompt, classifyCheck, classifyRequest, describeDenial, originOf, queryNameToKey, reportedState, type SiteKey } from './permissions.ts';
 import { loadSession, SessionWriter } from './session.ts';
 import { SitePermissions } from './site-permissions.ts';
-import { chromeUserAgent, firefoxUserAgent, withoutClientHints } from './user-agent.ts';
+import { chromeUserAgent } from './user-agent.ts';
 import { Strip } from './strip.ts';
 
 const BACKGROUND = '#121212';
@@ -82,17 +82,6 @@ function installPermissionPolicy(sites: SitePermissions, ask: AskPermission): vo
   ses.setDevicePermissionHandler(() => false);
 }
 
-/**
- * Google's sign-in pages refuse embedded browsers. There only, requests go out as Firefox, with
- * no Client Hints giving Chromium away (the tab's own navigator UA is switched in Strip).
- */
-function installGoogleSignInCompat(): void {
-  const firefox = firefoxUserAgent(process.platform);
-  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['https://accounts.google.com/*'] }, (details, callback) => {
-    callback({ requestHeaders: { ...withoutClientHints(details.requestHeaders), 'User-Agent': firefox } });
-  });
-}
-
 /** The window's strip, once created: permission questions are routed to it. */
 let strip: Strip | undefined;
 
@@ -143,7 +132,6 @@ app.whenReady().then(() => {
   for (const warning of warnings) console.warn(`lenta config: ${warning}`);
 
   const sitePermissions = new SitePermissions(dataDir);
-  installGoogleSignInCompat();
   installPermissionPolicy(sitePermissions, (contents, origin, keys) => strip?.askPermission(contents, origin, keys) ?? Promise.resolve(false));
   installMenu();
   const downloads = new Downloads(
