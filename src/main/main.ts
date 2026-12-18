@@ -27,6 +27,24 @@ app.commandLine.appendSwitch('log-level', '3');
 // Look like regular Chrome to sites: drop the "Electron/x" and "lenta/x" UA tokens.
 app.userAgentFallback = chromeUserAgent(app.userAgentFallback, app.getName());
 
+// One lenta per profile: a second instance would race the first over session.json,
+// permissions.json and config.kdl and overwrite its tabs. A second launch brings the running
+// window forward and quits. (The lock is per userData folder, so LENTA_USER_DATA profiles don't
+// collide.)
+const isPrimaryInstance = app.requestSingleInstanceLock();
+if (!isPrimaryInstance) {
+  console.warn('lenta: already running with this profile; switching to that window');
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    const win = BrowserWindow.getAllWindows()[0];
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  });
+}
+
 function installMenu(): void {
   if (process.platform === 'darwin') {
     // Edit roles are required for Cmd+C/V/X/Z/A to work inside web content on macOS.
@@ -142,6 +160,7 @@ function createWindow(config: Config, dataDir: string, downloads: Downloads, sit
 }
 
 app.whenReady().then(() => {
+  if (!isPrimaryInstance) return;
   const dataDir = app.getPath('userData');
   mkdirSync(dataDir, { recursive: true });
   if (!userDataOverride) {

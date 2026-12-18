@@ -218,6 +218,11 @@ inside electron-builder's tooling; production deps are clean.
   old contents are closed. The `destroyed` handler only removes a tab if the destroyed contents
   are still the tab's current ones. History/page state is lost on discard. Skipped while the
   overview is open (it hides every view).
+- **Single instance per profile** (`app.requestSingleInstanceLock()` in `main.ts`, after the
+  userData override): a second launch focuses the running window and quits — two instances
+  would race over `session.json` (seen as `ENOENT … session.json.tmp`) and overwrite each other's
+  tabs, permissions and config watching. Smoke scripts using separate `LENTA_USER_DATA` profiles
+  don't collide.
 - **Crashed tabs:** on `render-process-gone` (not `clean-exit`) the tab records `crashedUrl`
   and loads bundled `renderer/crashed.html`. URL bar, session and discard all use
   `crashedUrl`; Mod+Shift+R loads it (not a reload of the crash page). Any real navigation
