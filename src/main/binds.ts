@@ -207,3 +207,68 @@ export function renderBindsKdl(platform: string, bindings: readonly Binding[] = 
     .map((b) => `    ${chordText(b)} { ${PREFERRED_NAME[b.action]}; }`);
   return `binds {\n${lines.join('\n')}\n}\n`;
 }
+
+/** Key labels for the cheat sheet: symbols where they're clearer than names. */
+const KEY_LABELS: Record<string, string> = {
+  Comma: ',', Period: '.', Slash: '/', Backslash: '\\', Semicolon: ';', Quote: "'", Backquote: '`',
+  Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']',
+  ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓',
+  Enter: 'Enter', Tab: 'Tab', Space: 'Space', Escape: 'Esc', Backspace: '⌫', Delete: 'Del',
+  NumpadAdd: 'Num+', NumpadSubtract: 'Num-', Numpad0: 'Num0',
+};
+
+/**
+ * How a binding is pressed on `platform` with this Mod: "⌥H", "⌘F", "⌥⇧H" on macOS (Apple's
+ * ⌃⌥⇧⌘ order), "Alt+H", "Ctrl+F", "Alt+Shift+H" elsewhere.
+ */
+export function chordLabel(binding: Pick<Binding, 'mods' | 'code'>, mod: 'alt' | 'ctrl' | 'meta', platform: string): string {
+  const held = new Set<'ctrl' | 'alt' | 'shift' | 'meta'>();
+  for (const token of binding.mods) {
+    if (token === 'mod') held.add(mod);
+    else if (token === 'primary') held.add(platform === 'darwin' ? 'meta' : 'ctrl');
+    else if (token === 'super') held.add('meta');
+    else held.add(token);
+  }
+  const key = KEY_LABELS[binding.code] ?? keyName(binding.code);
+  if (platform === 'darwin') {
+    const symbols = { ctrl: '⌃', alt: '⌥', shift: '⇧', meta: '⌘' } as const;
+    return (['ctrl', 'alt', 'shift', 'meta'] as const).filter((m) => held.has(m)).map((m) => symbols[m]).join('') + key;
+  }
+  const names = { ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift', meta: 'Super' } as const;
+  return [...(['ctrl', 'alt', 'shift', 'meta'] as const).filter((m) => held.has(m)).map((m) => names[m]), key].join('+');
+}
+
+/** One cheat-sheet row: what to press, and what it does. */
+export interface CheatSheetRow {
+  readonly keys: string;
+  readonly does: string;
+}
+
+/** Rows: each action with its own label, and the combined label when all of them are bound. */
+const CHEAT_SHEET: readonly { actions: readonly (readonly [Action, string])[]; together: string }[] = [
+  { actions: [['focus-column-left', 'focus column left'], ['focus-column-right', 'focus column right']], together: 'focus column left / right' },
+  { actions: [['focus-tab-down', 'focus tab down'], ['focus-tab-up', 'focus tab up']], together: 'focus tab down / up' },
+  { actions: [['new-tab', 'new tab'], ['close-tab', 'close tab']], together: 'new / close tab' },
+  { actions: [['edit-url', 'edit address']], together: 'edit address' },
+  { actions: [['cycle-width', 'cycle width'], ['toggle-maximize', 'maximize']], together: 'cycle width / maximize' },
+  { actions: [['consume-into-column', 'stack into column'], ['expel-from-column', 'take out of column']], together: 'stack into / out of column' },
+  { actions: [['toggle-overview', 'overview']], together: 'overview' },
+  { actions: [['find', 'find in page']], together: 'find in page' },
+];
+
+/**
+ * The new-tab page's cheat sheet for the bindings in effect: each row shows the first key bound
+ * to each of its actions; rows whose actions are all unbound are left out.
+ */
+export function cheatSheet(binds: readonly Binding[], mod: 'alt' | 'ctrl' | 'meta', platform: string): CheatSheetRow[] {
+  const applicable = binds.filter((b) => !b.platform || (b.platform === 'mac') === (platform === 'darwin'));
+  return CHEAT_SHEET.flatMap(({ actions, together }) => {
+    const bound = actions.flatMap(([action, label]) => {
+      const binding = applicable.find((b) => b.action === action);
+      return binding ? [{ binding, label }] : [];
+    });
+    if (bound.length === 0) return [];
+    const keys = bound.map(({ binding }) => chordLabel(binding, mod, platform)).join(' / ');
+    return [{ keys, does: bound.length === actions.length ? together : bound.map(({ label }) => label).join(' / ') }];
+  });
+}

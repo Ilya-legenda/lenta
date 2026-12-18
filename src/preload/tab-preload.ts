@@ -1,5 +1,6 @@
 // Preload for web tabs. Runs before the page's own scripts, in the main frame only, sandboxed.
-// It exposes nothing to the page: it only corrects how undecided permissions read. Electron's
+// It exposes nothing to the page. On lenta's new-tab page it also fills in the cheat sheet from
+// the key bindings in effect. Otherwise it only corrects how undecided permissions read. Electron's
 // permission checks are yes/no, so an undecided permission would read as "denied" and sites
 // like webmail would never offer to enable notifications; here it reads as "default" /
 // "prompt", as in Chrome. Main answers from the remembered decisions for the frame's origin.
@@ -10,6 +11,26 @@ import { IPC } from '../shared/constants.ts';
 type State = 'granted' | 'denied' | 'prompt' | 'native';
 
 const stateOf = (name: string): State => ipcRenderer.sendSync(IPC.permissionState, name) as State;
+
+if (location.protocol === 'file:' && location.pathname.endsWith('/renderer/newtab.html')) {
+  // lenta's own page (no scripts of its own): main answers only for this exact URL.
+  const rows = ipcRenderer.sendSync(IPC.cheatSheet) as { keys: string; does: string }[];
+  window.addEventListener('DOMContentLoaded', () => {
+    const list = document.getElementById('keys');
+    if (!list || rows.length === 0) return;
+    list.replaceChildren(
+      ...rows.flatMap(({ keys, does }) => {
+        const term = document.createElement('dt');
+        const kbd = document.createElement('kbd');
+        kbd.textContent = keys;
+        term.append(kbd);
+        const description = document.createElement('dd');
+        description.textContent = does;
+        return [term, description];
+      }),
+    );
+  });
+}
 
 contextBridge.executeInMainWorld({
   // Serialized into the page's world: must be self-contained. `state` is a bridged function

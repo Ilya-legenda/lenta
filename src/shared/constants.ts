@@ -32,4 +32,5 @@ export const IPC = {
   sitePermissionsReset: 'shell:site-permissions-reset',
   // tab preload → main (sync)
   permissionState: 'tab:permission-state',
+  cheatSheet: 'tab:cheat-sheet',
 } as const;

@@ -1,6 +1,5 @@
 import { shell as electronShell, screen, WebContentsView, type BrowserWindow, type Rectangle, type WebContents } from 'electron';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import * as layout from '../core/layout/index.ts';
 import type { ColumnSpec, Layout, LayoutState, TabId } from '../core/layout/index.ts';
 import { IPC, PROMPT_BAR_HEIGHT, TOPBAR_HEIGHT } from '../shared/constants.ts';
@@ -9,6 +8,7 @@ import { Animator } from './animator.ts';
 import { nearestIndex, type Config } from './config.ts';
 import { discardCheckIntervalMs, shouldDiscard } from './discard.ts';
 import { googleSignInBlockTarget } from './google-signin.ts';
+import { CRASHED_URL, NEW_TAB_URL } from './pages.ts';
 import { describeKeys, originOf, type SiteKey } from './permissions.ts';
 import type { SitePermissions } from './site-permissions.ts';
 import { matchAction, type Action } from './keybindings.ts';
@@ -17,8 +17,6 @@ import { SnapshotStore } from './snapshots.ts';
 import { resolveInput } from './url-input.ts';
 import { nextZoom } from './zoom.ts';
 
-const NEW_TAB_URL = pathToFileURL(path.join(__dirname, 'renderer', 'newtab.html')).href;
-const CRASHED_URL = pathToFileURL(path.join(__dirname, 'renderer', 'crashed.html')).href;
 
 /** How long a config.kdl reload error stays in the bar. */
 const CONFIG_ERROR_MS = 8_000;

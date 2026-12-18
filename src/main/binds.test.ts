@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { parse } from '@bgotink/kdl';
-import { chordText, keyCode, keyName, parseBinds, parseChord, renderBindsKdl } from './binds.ts';
+import { cheatSheet, chordLabel, chordText, keyCode, keyName, parseBinds, parseChord, renderBindsKdl } from './binds.ts';
 import { parseConfigKdl } from './config-kdl.ts';
 import { DEFAULT_CONFIG } from './config.ts';
 import { matchAction, type KeyInput } from './keybindings.ts';
@@ -115,5 +115,37 @@ describe('renderBindsKdl', () => {
     assert.match(mac, /^ {4}Primary\+Alt\+I \{ devtools; \}$/m);
     assert.doesNotMatch(mac, /F12/);
     assert.match(renderBindsKdl('linux'), /^ {4}F12 \{ devtools; \}$/m);
+  });
+});
+
+describe('chordLabel', () => {
+  it("uses Apple's symbols and order on macOS", () => {
+    assert.equal(chordLabel(parseChord('Mod+H'), 'alt', 'darwin'), '⌥H');
+    assert.equal(chordLabel(parseChord('Mod+Shift+H'), 'alt', 'darwin'), '⌥⇧H');
+    assert.equal(chordLabel(parseChord('Primary+Alt+I'), 'alt', 'darwin'), '⌥⌘I');
+    assert.equal(chordLabel(parseChord('Mod+Comma'), 'meta', 'darwin'), '⌘,');
+  });
+
+  it('spells modifiers out elsewhere', () => {
+    assert.equal(chordLabel(parseChord('Mod+H'), 'alt', 'linux'), 'Alt+H');
+    assert.equal(chordLabel(parseChord('Primary+F'), 'alt', 'win32'), 'Ctrl+F');
+    assert.equal(chordLabel(parseChord('Super+Left'), 'alt', 'linux'), 'Super+←');
+  });
+});
+
+describe('cheatSheet', () => {
+  it('shows the built-in keys', () => {
+    const rows = cheatSheet(DEFAULT_CONFIG.binds, 'alt', 'darwin');
+    assert.deepEqual(rows[0], { keys: '⌥H / ⌥L', does: 'focus column left / right' });
+    assert.deepEqual(rows.at(-1), { keys: '⌘F', does: 'find in page' });
+    assert.equal(rows.length, 8);
+  });
+
+  it('follows custom binds and leaves out unbound rows', () => {
+    const { config } = parseConfigKdl('input { mod-key "Super"; }\nbinds { Mod+Left { focus-column-left; }; Mod+Right { focus-column-right; }; Mod+N { new-tab; } }');
+    assert.deepEqual(cheatSheet(config.binds, config.mod, 'linux'), [
+      { keys: 'Super+← / Super+→', does: 'focus column left / right' },
+      { keys: 'Super+N', does: 'new tab' },
+    ]);
   });
 });

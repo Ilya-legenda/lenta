@@ -3,10 +3,12 @@ import { mkdirSync, watch } from 'node:fs';
 import path from 'node:path';
 import { IPC } from '../shared/constants.ts';
 import type { Config } from './config.ts';
+import { cheatSheet } from './binds.ts';
 import { loadConfig, readConfigFile, reloadErrorMessage } from './config-file.ts';
 import { Downloads } from './downloads.ts';
 import { carryOverLegacyFiles, LEGACY_APP_NAME } from './legacy.ts';
 import { canPrompt, classifyCheck, classifyRequest, describeDenial, originOf, queryNameToKey, reportedState, type SiteKey } from './permissions.ts';
+import { NEW_TAB_URL } from './pages.ts';
 import { loadSession, SessionWriter } from './session.ts';
 import { SitePermissions } from './site-permissions.ts';
 import { chromeUserAgent } from './user-agent.ts';
@@ -159,6 +161,12 @@ app.whenReady().then(() => {
     (info) => BrowserWindow.getAllWindows()[0]?.webContents.send(IPC.download, info),
   );
   createWindow(config, dataDir, downloads, sitePermissions);
+
+  // The new-tab page's preload fills its cheat sheet from the bindings in effect. Only that page
+  // (identified by the sending frame's URL) gets an answer.
+  ipcMain.on(IPC.cheatSheet, (event) => {
+    event.returnValue = event.senderFrame?.url === NEW_TAB_URL ? cheatSheet(config.binds, config.mod, process.platform) : [];
+  });
 
   // Live reload, like niri: a valid save applies at once; a broken one keeps the current config
   // and says why in the bar.

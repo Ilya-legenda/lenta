@@ -140,6 +140,11 @@ stay): unknown key/modifier/action, missing or multiple actions, duplicates (can
 modifier set + code, with both lines), printable keys without a modifier (only F-keys may).
 Generated config.kdl contains the full block for the current platform (`renderBindsKdl`).
 `matchAction(..., config.binds)` reads the current config at key time, so binds reload live.
+The new-tab page's cheat sheet is built from the binds in effect (`cheatSheet` /
+`chordLabel`: ⌃⌥⇧⌘ symbols on macOS, "Alt+H" elsewhere; partially bound rows name only the
+bound actions). `newtab.html` has no scripts; the tab preload fills `#keys` from a sync IPC
+(`tab:cheat-sheet`) that main answers only when the sending frame is `NEW_TAB_URL`
+(`main/pages.ts` holds the bundled pages' URLs).
 **Live reload** (`main.ts` `watchFile`, folder watch + 250 ms debounce, so editors' atomic
 rename-saves are caught): `readConfigFile` → if `errors` (syntax or invalid value; unknown
 settings are only `warnings`) the previous config stays and `Strip.showConfigError` shows
