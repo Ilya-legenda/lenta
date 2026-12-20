@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/constants.ts';
-import type { Bar, DownloadInfo, FindResult, OverviewPayload, ScreenRect, ShellApi, ShellState } from '../shared/shell-api.ts';
+import type { Bar, DownloadInfo, FindResult, OverviewPayload, ScreenRect, ShellApi, ShellState, WorkspaceSwitchPayload } from '../shared/shell-api.ts';
 
 const api: ShellApi = {
   platform: process.platform,
@@ -11,11 +11,20 @@ const api: ShellApi = {
   onState(listener) {
     ipcRenderer.on(IPC.state, (_event, state: ShellState) => listener(state));
   },
+  onFocusShell(listener) {
+    ipcRenderer.on(IPC.focusShell, () => listener());
+  },
   onFocusUrl(listener) {
     ipcRenderer.on(IPC.focusUrl, () => listener());
   },
   onOverviewOpen(listener) {
     ipcRenderer.on(IPC.overviewOpen, (_event, payload: OverviewPayload) => listener(payload));
+  },
+  onWorkspaceSwitch(listener) {
+    ipcRenderer.on(IPC.workspaceSwitch, (_event, payload: WorkspaceSwitchPayload) => listener(payload));
+  },
+  onWorkspaceSwitchEnd(listener) {
+    ipcRenderer.on(IPC.workspaceSwitchEnd, () => listener());
   },
   onOverviewClose(listener) {
     ipcRenderer.on(IPC.overviewClose, () => listener());

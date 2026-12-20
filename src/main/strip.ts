@@ -1,9 +1,9 @@
 import { shell as electronShell, screen, WebContentsView, type BrowserWindow, type Rectangle, type WebContents } from 'electron';
 import path from 'node:path';
 import * as layout from '../core/layout/index.ts';
-import type { ColumnSpec, Layout, LayoutState, TabId, WorkspaceSpec, WorkspacesState } from '../core/layout/index.ts';
+import type { ColumnSpec, Layout, LayoutState, TabId, WorkspaceId, WorkspaceSpec, WorkspacesState } from '../core/layout/index.ts';
 import { IPC, PROMPT_BAR_HEIGHT, TOPBAR_HEIGHT } from '../shared/constants.ts';
-import type { Bar, NoticeChoice, OverviewPayload, OverviewTab, PermissionChoice, ScreenRect, ShellState } from '../shared/shell-api.ts';
+import type { Bar, NoticeChoice, OverviewPayload, OverviewTab, PermissionChoice, ScreenRect, ShellState, SwitchTile, WorkspaceSwitchPayload } from '../shared/shell-api.ts';
 import type { Adblock } from './adblock.ts';
 import { Animator } from './animator.ts';
 import { nearestIndex, type Config } from './config.ts';
@@ -30,6 +30,8 @@ const CONFIG_ERROR_MS = 8_000;
 const SNAPSHOT_INTERVAL_MS = 10_000;
 /** Opening the overview waits at most this long for fresh captures of on-screen tabs. */
 const OVERVIEW_CAPTURE_BUDGET_MS = 400;
+/** A workspace switch waits at most this long for full-size captures of the outgoing tabs. */
+const SWITCH_CAPTURE_BUDGET_MS = 150;
 /** The shield's blocked count is pushed to the top bar at most this often. */
 const ADBLOCK_COUNT_INTERVAL_MS = 250;
 
@@ -144,6 +146,15 @@ export class Strip {
   #configErrorTimer: ReturnType<typeof setTimeout> | undefined;
   /** While true, every view is hidden and the shell draws the overview from snapshots. */
   #overview = false;
+  /**
+   * A workspace switch the shell is animating from snapshots; every live view is hidden until
+   * `timer` ends it. `toTiles` is what the shell shows at the end (the start of a chained switch).
+   */
+  #switch: { readonly toId: WorkspaceId; readonly toTiles: readonly SwitchTile[]; readonly timer: ReturnType<typeof setTimeout> } | undefined;
+  /** A switch capturing the outgoing tabs: the live views stay exactly as they are meanwhile. */
+  #switchFrom: { readonly fromId: WorkspaceId; readonly tiles: Promise<SwitchTile[]> } | undefined;
+  /** Increments per switch; a newer switch supersedes an older one still capturing. */
+  #switchToken = 0;
   /** Recently closed tabs, newest last: where they were and what to restore. */
   #closed: { readonly placement: layout.TabPlacement; readonly saved: SessionTab }[] = [];
   /** Tab the find bar is searching; undefined while find is closed. */
@@ -588,11 +599,113 @@ export class Strip {
     const before = this.#workspaces;
     const next = op(before);
     if (next === before) return;
-    const switched = before.workspaces[before.active]!.id !== next.workspaces[next.active]!.id;
+    const switched = activeId(before) !== activeId(next);
+    if (switched && this.#config.animationMs > 0 && !this.#win.isMinimized() && this.#win.isVisible()) {
+      void this.#animateSwitch(before, next);
+      return;
+    }
     const focusChanged = layout.focusedTabId(layout.activeLayout(next)) !== layout.focusedTabId(this.#state);
     this.#workspaces = next;
     this.#relayout(!switched);
     if (focusChanged || switched) this.#focusWebContents();
+  }
+
+  /**
+   * Switches to `next`'s active workspace with a vertical slide, like niri. Live views can't
+   * slide (they'd cover the top bar), so the shell animates snapshots: full-size captures of the
+   * outgoing tabs, taken while they're still on screen, and the incoming tabs' last snapshots.
+   * The state changes at once; the live views of the new workspace come back when it ends.
+   */
+  async #animateSwitch(before: WorkspacesState, next: WorkspacesState): Promise<void> {
+    const token = ++this.#switchToken;
+    const toId = activeId(next);
+    // What's on screen right now: a previous switch's end, outgoing tabs being captured, or live views.
+    let from: { readonly fromId: WorkspaceId; readonly tiles: Promise<SwitchTile[]> };
+    if (this.#switch) {
+      clearTimeout(this.#switch.timer);
+      from = { fromId: this.#switch.toId, tiles: Promise.resolve([...this.#switch.toTiles]) };
+    } else if (this.#switchFrom) {
+      from = this.#switchFrom;
+    } else {
+      from = { fromId: activeId(before), tiles: this.#captureScreen() };
+      this.#switchFrom = from;
+    }
+    const indexOf = (id: WorkspaceId): number => before.workspaces.findIndex((ws) => ws.id === id);
+    const fromIndex = indexOf(from.fromId) === -1 ? before.active : indexOf(from.fromId);
+    const direction: 1 | -1 = indexOf(toId) >= fromIndex ? 1 : -1;
+
+    this.#workspaces = next;
+    this.#relayout(false); // views are frozen (capturing) or hidden (switching) meanwhile
+    const fromTiles = await from.tiles;
+    if (token !== this.#switchToken || this.#win.isDestroyed()) return; // a newer switch took over
+
+    this.#switchFrom = undefined;
+    const toTiles = this.#screenTiles();
+    const incoming = new Set(this.#layout.tabs.map((rect) => rect.tabId));
+    this.#switch = { toId, toTiles, timer: setTimeout(() => this.#endSwitch(token), this.#config.animationMs + 30) };
+    this.#inViewport = new Set(); // the outgoing tabs were just captured, at full size
+    this.#hideOtherWorkspaces(false);
+    this.#applyFrame(this.#animator.value); // hides the new workspace's views too, and the ring
+    const { height } = this.#viewport();
+    const payload: WorkspaceSwitchPayload = {
+      direction,
+      durationMs: this.#config.animationMs,
+      top: this.#topInset(),
+      height,
+      gap: this.#config.gap,
+      // A column that moved along (move-column-to-workspace) is only drawn where it's going.
+      from: fromTiles.filter((tile) => !incoming.has(tile.tabId)),
+      to: toTiles,
+    };
+    this.#win.webContents.send(IPC.workspaceSwitch, payload);
+    this.#focusWebContents();
+  }
+
+  /** The switch's slide is over: bring back the live views and drop the snapshots. */
+  #endSwitch(token: number): void {
+    if (token !== this.#switchToken || !this.#switch) return;
+    clearTimeout(this.#switch.timer);
+    this.#switch = undefined;
+    if (this.#win.isDestroyed()) return;
+    this.#applyFrame(this.#animator.value);
+    this.#win.webContents.send(IPC.workspaceSwitchEnd);
+    this.#focusWebContents();
+  }
+
+  /** Captures the tabs on screen at full size (within a budget); resolves to their tiles. */
+  async #captureScreen(): Promise<SwitchTile[]> {
+    const rects = this.#onScreenRects();
+    const captures = rects.map((rect) => {
+      const contents = this.#tabs.get(rect.tabId)?.view.webContents;
+      return contents && this.#tabs.get(rect.tabId)?.visible ? this.#snapshots.capture(rect.tabId, contents, true) : Promise.resolve();
+    });
+    const offset = this.#animator.value;
+    await Promise.race([Promise.all(captures), delay(SWITCH_CAPTURE_BUDGET_MS)]);
+    return rects.map((rect) => this.#tile(rect, offset));
+  }
+
+  /** The active workspace's on-screen tabs as tiles, from their latest snapshots. */
+  #screenTiles(): SwitchTile[] {
+    const offset = this.#animator.value;
+    return this.#onScreenRects().map((rect) => this.#tile(rect, offset));
+  }
+
+  /** Rects of the active workspace's tabs that intersect the viewport. */
+  #onScreenRects(): layout.TabRect[] {
+    const { inViewport } = this.#columnsOnScreen(this.#animator.value, this.#viewport().width);
+    return this.#layout.tabs.filter((rect) => inViewport.has(rect.column));
+  }
+
+  #tile(rect: layout.TabRect, offset: number): SwitchTile {
+    const tab = this.#tabs.get(rect.tabId);
+    const url = tab ? this.#tabUrl(tab) : '';
+    let label = (tab && this.#tabTitle(tab)) || 'New tab';
+    try {
+      label = new URL(url).hostname || label;
+    } catch {
+      // not a URL: keep the title
+    }
+    return { tabId: rect.tabId, x: Math.round(rect.x - offset), y: rect.y, width: rect.width, height: rect.height, snapshot: this.#snapshots.getSharp(rect.tabId), label };
   }
 
   /** A click inside a tab makes it the layout's focused tab (scrolling it fully into view). */
@@ -640,7 +753,8 @@ export class Strip {
   }
 
   async #openOverview(startSearch = false): Promise<void> {
-    if (this.#overview || this.#state.columns.length === 0) return;
+    if (this.#overview || this.#state.columns.length === 0 || this.#switchFrom) return;
+    if (this.#switch) this.#endSwitch(this.#switchToken);
     this.#overview = true;
     // Fresh shots of every still-visible tab (on screen + pre-warmed neighbours), within budget.
     const visible = [...this.#tabs.values()].filter((tab) => tab.visible).map((tab) => this.#capture(tab.id));
@@ -944,7 +1058,7 @@ export class Strip {
     const { width, height } = this.#viewport();
     this.#layout = layout.computeLayout(this.#state, width, height, this.#config.gap);
     this.#update((state) => layout.setViewOffset(state, this.#layout.scrollOffset));
-    this.#hideOtherWorkspaces();
+    if (!this.#switchFrom) this.#hideOtherWorkspaces();
     if (animate) this.#animator.animateTo(this.#layout.scrollOffset);
     else this.#animator.jumpTo(this.#layout.scrollOffset);
     // Rects may have changed even when the offset didn't (e.g. resize, insert).
@@ -954,12 +1068,12 @@ export class Strip {
   }
 
   /** Hides the views of tabs not on the active workspace (after a switch or a column move). */
-  #hideOtherWorkspaces(): void {
+  #hideOtherWorkspaces(capture = true): void {
     const active = new Set(this.#layout.tabs.map((rect) => rect.tabId));
     let hidden = false;
     for (const tab of this.#tabs.values()) {
       if (!tab.visible || active.has(tab.id)) continue;
-      void this.#capture(tab.id); // its last look, for the overview
+      if (capture) void this.#capture(tab.id); // its last look, for the overview
       tab.visible = false;
       tab.view.setVisible(false);
       tab.hiddenSince = Date.now();
@@ -969,6 +1083,8 @@ export class Strip {
   }
 
   #applyFrame(offset: number): void {
+    // A switch is capturing what's on screen: leave every view exactly as it is until it's done.
+    if (this.#switchFrom) return;
     const { width: viewportW } = this.#viewport();
     const { inViewport, visible: visibleColumns } = this.#columnsOnScreen(offset, viewportW);
     let ring: ScreenRect | null = null;
@@ -976,7 +1092,7 @@ export class Strip {
 
     // Snapshot tabs leaving the viewport *before* any of them is hidden: they're still visible
     // as pre-warmed neighbours here (or at worst hidden later in this same tick).
-    if (!this.#overview) {
+    if (!this.#overview && !this.#switch) {
       const now = new Set(this.#layout.tabs.filter((r) => inViewport.has(r.column)).map((r) => r.tabId));
       for (const id of this.#inViewport) if (!now.has(id)) void this.#capture(id);
       this.#inViewport = now;
@@ -985,7 +1101,7 @@ export class Strip {
     for (const rect of this.#layout.tabs) {
       const tab = this.#tabs.get(rect.tabId);
       if (!tab) continue;
-      const visible = !this.#overview && visibleColumns.has(rect.column);
+      const visible = !this.#overview && !this.#switch && visibleColumns.has(rect.column);
       if (visible !== tab.visible) {
         tab.visible = visible;
         tab.view.setVisible(visible);
@@ -999,7 +1115,7 @@ export class Strip {
         }
       }
       const bounds = { x: Math.round(rect.x - offset), y: rect.y + this.#topInset(), width: rect.width, height: rect.height };
-      if (rect.focused && !this.#overview) ring = bounds;
+      if (rect.focused && !this.#overview && !this.#switch) ring = bounds;
       if (visible && !sameRect(bounds, tab.bounds)) {
         tab.view.setBounds(bounds);
         tab.bounds = bounds;
@@ -1093,11 +1209,17 @@ export class Strip {
     return contents && !contents.isDestroyed() ? contents : undefined;
   }
 
-  /** Keyboard focus to the focused tab; on an empty workspace, to the shell (keys keep working). */
+  /**
+   * Keyboard focus to the focused tab; on an empty workspace or while a switch hides the views,
+   * to the shell (so keys, e.g. a second Mod+U, keep working).
+   */
   #focusWebContents(): void {
-    const contents = this.#focusedContents();
+    const contents = this.#switch || this.#switchFrom ? undefined : this.#focusedContents();
     if (contents) contents.focus();
-    else if (!this.#win.isDestroyed()) this.#win.webContents.focus();
+    else if (!this.#win.isDestroyed()) {
+      this.#win.webContents.focus();
+      this.#win.webContents.send(IPC.focusShell); // not into the URL field, if it last had focus
+    }
   }
 
   #dispose(): void {
@@ -1105,6 +1227,7 @@ export class Strip {
     clearInterval(this.#snapshotTimer);
     clearInterval(this.#discardTimer);
     clearTimeout(this.#adblockCountTimer);
+    clearTimeout(this.#switch?.timer);
     // WebContentsView contents are not destroyed with the window. Clear first so the
     // resulting 'destroyed' events are no-ops.
     const tabs = [...this.#tabs.values()];
@@ -1113,6 +1236,10 @@ export class Strip {
       if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
     }
   }
+}
+
+function activeId(state: WorkspacesState): WorkspaceId {
+  return state.workspaces[state.active]!.id;
 }
 
 /** "meet.google.com" for https sites; the full origin otherwise, so http:// stays visible. */

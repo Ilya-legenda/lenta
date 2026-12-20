@@ -2,6 +2,7 @@ import './style.css';
 import { FOCUS_RING_WIDTH, PROMPT_BAR_HEIGHT, TOPBAR_HEIGHT } from '../shared/constants.ts';
 import type { Bar, NoticeChoice, PermissionChoice, ShellApi, ShellState } from '../shared/shell-api.ts';
 import { Overview } from './overview.ts';
+import { WorkspaceSwitch } from './workspace-switch.ts';
 
 declare global {
   interface Window {
@@ -58,6 +59,10 @@ window.shell.onState((state) => {
   renderMinimap(state);
   emptyHint.hidden = state.emptyHint === null;
   emptyHint.textContent = state.emptyHint ?? '';
+});
+
+window.shell.onFocusShell(() => {
+  if (document.activeElement === urlField) urlField.blur();
 });
 
 window.shell.onFocusUrl(() => {
@@ -331,6 +336,10 @@ window.shell.onOverviewOpen((payload) => {
   overview.open(payload);
 });
 window.shell.onOverviewClose(() => overview.close());
+
+const workspaceSwitch = new WorkspaceSwitch(document.getElementById('workspace-switch')!);
+window.shell.onWorkspaceSwitch((payload) => workspaceSwitch.start(payload));
+window.shell.onWorkspaceSwitchEnd(() => workspaceSwitch.end());
 window.shell.onOverviewSearch(() => overview.startSearch());
 
 document.addEventListener('keydown', (event) => {

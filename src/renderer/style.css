@@ -224,6 +224,46 @@ body {
   box-shadow: inset 0 0 0 1px var(--muted);
 }
 
+/* A workspace switch: both workspaces' snapshots slide vertically under the top bar. */
+#workspace-switch {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+#workspace-switch[hidden] {
+  display: none;
+}
+
+.ws-layer {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+
+.ws-tile {
+  position: absolute;
+  overflow: hidden;
+  background: var(--field-bg);
+}
+
+.ws-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ws-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--muted);
+}
+
 /* The middle of an empty workspace. */
 #empty-hint {
   position: fixed;

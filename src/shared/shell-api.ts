@@ -56,6 +56,37 @@ export interface OverviewPayload {
   readonly startSearch: boolean;
 }
 
+/** A tab drawn from its snapshot while the shell animates a workspace switch. */
+export interface SwitchTile {
+  readonly tabId: TabId;
+  /** Where the tab's view was / will be, relative to the top-left of the tab area. */
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  /** JPEG data URL, or null for a tab never captured (shown as `label`). */
+  readonly snapshot: string | null;
+  readonly label: string;
+}
+
+/**
+ * A workspace switch for the shell to animate: the tab area slides vertically from the old
+ * workspace's tabs to the new one's, like niri. Live views are hidden until it ends.
+ */
+export interface WorkspaceSwitchPayload {
+  /** 1 = to the workspace below (content moves up), -1 = to the one above. */
+  readonly direction: 1 | -1;
+  readonly durationMs: number;
+  /** Top of the tab area (top bar plus any bar under it), in px. */
+  readonly top: number;
+  /** Height of the tab area. */
+  readonly height: number;
+  /** Space between workspaces as they slide past. */
+  readonly gap: number;
+  readonly from: readonly SwitchTile[];
+  readonly to: readonly SwitchTile[];
+}
+
 /** Find-in-page progress for the focused tab. */
 export interface FindResult {
   /** 1-based index of the highlighted match; 0 when there are none. */
@@ -124,7 +155,13 @@ export interface ShellApi {
   onState(listener: (state: ShellState) => void): void;
   /** Main asks the URL field to take focus (Mod+T / Mod+E). */
   onFocusUrl(listener: () => void): void;
+  /** Keyboard focus is on the shell only to catch keys (empty workspace, a switch): not for editing. */
+  onFocusShell(listener: () => void): void;
   onOverviewOpen(listener: (payload: OverviewPayload) => void): void;
+  /** Main starts a workspace switch animation; it runs until `onWorkspaceSwitchEnd`. */
+  onWorkspaceSwitch(listener: (payload: WorkspaceSwitchPayload) => void): void;
+  /** The live views of the new workspace are back: drop the animation. */
+  onWorkspaceSwitchEnd(listener: () => void): void;
   /** Main asks the overview to close, committing the current selection (Mod+O). */
   onOverviewClose(listener: () => void): void;
   /** Mod+/ while the overview is already open: focus its search field. */

@@ -67,8 +67,18 @@ test/ or *.test.ts next to the layout module.
   Tab ids are unique across all workspaces.
 - **In `main/strip.ts`**: `#workspaces` holds the state; `#state` is a getter for the active
   workspace's strip and `#update(op)` writes it. `#apply(op)` takes a workspace op; a workspace
-  switch relayouts without animation (jumps to that workspace's own view offset; a vertical
-  animation is a later step). `#hideOtherWorkspaces` (in `#relayout`) hides views of tabs not
+  switch jumps to that workspace's own view offset and is animated vertically **from
+  snapshots** (`#animateSwitch`): live `WebContentsView`s are drawn above the shell, so sliding
+  them would cover the top bar. Sequence: full-size captures of the on-screen outgoing tabs
+  (`SnapshotStore.capture(…, sharp)`, ≤ 150 ms budget, ~15 ms in practice) while `#switchFrom`
+  freezes every view as is; then the state is already switched, `#switch` hides all views (and
+  the ring), and the shell (`renderer/workspace-switch.ts`) slides two layers of tiles
+  (`WorkspaceSwitchPayload`) under the top bar for `animationMs`; a timer then shows the new
+  workspace's live views and ends it. A switch during a switch starts from the previous one's
+  end tiles (or shares its pending capture); `#switchToken` drops the superseded one. Keyboard
+  focus sits on the shell meanwhile (`focusShell` IPC also blurs the URL field) so a second
+  Mod+U isn't lost. `animations { off }` keeps the instant switch. Sharp snapshots are dropped
+  when a newer small capture of the tab comes in (the page moved on). `#hideOtherWorkspaces` (in `#relayout`) hides views of tabs not
   on the active workspace. An empty workspace shows `ShellState.emptyHint` and gives keyboard
   focus to the shell so Mod keys keep working; closing the very last tab of all still opens a
   new tab. The overview and tab search (Mod+O, Mod+/) cover the active workspace only until

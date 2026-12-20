@@ -15,8 +15,9 @@ keyboard.
 - **Minimal scrolling.** The view scrolls just enough to keep the focused column fully visible,
   with a short ease-out animation (niri's default behavior).
 - **Widths.** Columns are 1/3, 1/2 or 2/3 of the window, or maximized to full width.
-- **Workspaces.** Like niri's: strips stacked vertically, each with its own columns. There's
-  always an empty one at the bottom; an emptied one disappears once you leave it.
+- **Workspaces.** Like niri's: strips stacked vertically, each with its own columns, sliding
+  up and down as you switch. There's always an empty one at the bottom; an emptied one
+  disappears once you leave it.
 - **Overview.** Zoom out to see the whole strip, pick a tab, and zoom back in on it.
 - **Session restore.** Columns, stacks, widths, URLs, back/forward history and focus are restored on launch. Tabs
   load lazily, when they first scroll into view.
