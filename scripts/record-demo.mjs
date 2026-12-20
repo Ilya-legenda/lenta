@@ -23,27 +23,25 @@ const fail = (message) => {
   process.exit(1);
 };
 
-// The scenario: [command, pause after it in ms]. Starts and ends on the first column, unchanged.
+// The scenario: [command, pause after it in ms]. Starts on the first column of five; shows
+// columns, a workspace below (a column moved there, a new tab next to it), stacking, and the
+// overview with both workspaces.
 const action = (name) => ({ cmd: 'action', action: name });
 const key = (keyCode, label) => ({ cmd: 'key', key: keyCode, label });
 const SCENARIO = [
+  [action('focus-column-right'), 700],
   [action('focus-column-right'), 750],
-  [action('focus-column-right'), 750],
-  [action('focus-column-right'), 800],
+  [action('move-column-to-workspace-down'), 1000],
   [action('new-tab'), 800],
   [{ cmd: 'type', text: 'kdl.dev' }, 650],
   [key('Return', '↵'), 1300],
-  [action('cycle-width'), 800],
   [action('cycle-width'), 850],
+  [action('focus-workspace-up'), 1000],
   [action('consume-into-column'), 900],
   [action('focus-tab-down'), 800],
-  [action('focus-tab-up'), 850],
-  [action('toggle-overview'), 1100],
-  [key('Left', '←'), 400],
-  [key('Left', '←'), 400],
-  [key('Left', '←'), 400],
-  [key('Left', '←'), 650],
-  [key('Return', '↵'), 1000],
+  [action('toggle-overview'), 1200],
+  [key('J', 'j'), 900], // from the stack's bottom tab on to the workspace below
+  [key('Return', '↵'), 1200],
 ];
 
 function need(tool) {
