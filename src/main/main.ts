@@ -5,6 +5,7 @@ import { IPC } from '../shared/constants.ts';
 import type { Config } from './config.ts';
 import { cheatSheet } from './binds.ts';
 import { loadConfig, readConfigFile, reloadErrorMessage } from './config-file.ts';
+import { DEMO, runDemo, useDemoProfile } from './demo.ts';
 import { Downloads } from './downloads.ts';
 import { carryOverLegacyFiles, LEGACY_APP_NAME } from './legacy.ts';
 import { canPrompt, classifyCheck, classifyRequest, describeDenial, originOf, queryNameToKey, reportedState, type SiteKey } from './permissions.ts';
@@ -19,6 +20,8 @@ const BACKGROUND = '#121212';
 // Lets tests and experiments run against a throwaway profile instead of the real session.
 const userDataOverride = process.env['LENTA_USER_DATA'];
 if (userDataOverride) app.setPath('userData', userDataOverride);
+// Demo mode (LENTA_DEMO=1, for recording docs/demo.gif) always runs on a throwaway profile.
+else if (DEMO) useDemoProfile();
 
 // Crash reports stay on this machine (never uploaded), next to the config: if lenta crashes,
 // a minidump lands in <userData>/Crashpad to look at. Started as early as possible.
@@ -141,6 +144,8 @@ function createWindow(config: Config, dataDir: string, downloads: Downloads, sit
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      // Tells the shell to hide the mouse cursor while a demo is recorded.
+      additionalArguments: DEMO ? ['--lenta-demo'] : [],
     },
   });
   win.setMenuBarVisibility(false);
@@ -150,9 +155,12 @@ function createWindow(config: Config, dataDir: string, downloads: Downloads, sit
 
   const windowStrip = new Strip(win, config, sites);
   strip = windowStrip;
-  const session = loadSession(dataDir);
-  if (session) windowStrip.restore(session);
-  else windowStrip.openTab();
+  if (DEMO) runDemo(win, windowStrip, config);
+  else {
+    const session = loadSession(dataDir);
+    if (session) windowStrip.restore(session);
+    else windowStrip.openTab();
+  }
 
   const writer = new SessionWriter(dataDir);
   windowStrip.onSessionChange = () => writer.schedule(() => windowStrip.toSession());
@@ -168,7 +176,8 @@ app.whenReady().then(() => {
   if (!isPrimaryInstance) return;
   const dataDir = app.getPath('userData');
   mkdirSync(dataDir, { recursive: true });
-  if (!userDataOverride) {
+  // Never for demo mode: its throwaway profile must not read the user's real data.
+  if (!userDataOverride && !DEMO) {
     const copied = carryOverLegacyFiles(path.join(app.getPath('appData'), LEGACY_APP_NAME), dataDir);
     if (copied.length > 0) console.warn(`lenta: carried over ${copied.join(', ')} from the old "${LEGACY_APP_NAME}" folder`);
   }

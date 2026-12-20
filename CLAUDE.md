@@ -200,6 +200,21 @@ rendered to `build/icon.png` by `npm run icon` (Electron offscreen render; captu
 hidden transparent window fails with UnknownVizError). `npm audit` moderate findings are all
 inside electron-builder's tooling; production deps are clean.
 
+## Demo recording (docs/demo.gif)
+
+`npm run demo` (`scripts/record-demo.mjs`, macOS; needs `brew install ffmpeg gifski` and Screen
+Recording permission for the launching app) starts lenta with `LENTA_DEMO=1` (`main/demo.ts`):
+throwaway profile (no legacy carry-over, never the real session), five fixed tabs, a fixed
+1280×800 always-on-top window, no cursor (pages via insertCSS, the shell via the
+`--lenta-demo` argument → `.demo` class; ffmpeg's `-capture_cursor 0` alone is not enough), the
+Wikipedia fundraising banners hidden, and a key overlay (a transparent `WebContentsView` kept on
+top) labelling each action with its real chord. It waits for the tabs to load and the pointer to
+leave the window, then reports `ready` (window bounds + scale) on stdout; the recorder sends JSON
+commands on stdin (`action` → `strip.dispatch`, `key`, `type`, `quit`) with ~0.4–1.3 s pauses,
+records the screen with ffmpeg avfoundation, crops the window and encodes 1100 px / 20 fps with
+gifski (quality lowered until ≤ 8 MB). The scenario starts and ends on the first column so the
+GIF loops.
+
 ## CI and releases
 
 - `.github/workflows/ci.yml`: on push to main and PRs — `npm ci` (with

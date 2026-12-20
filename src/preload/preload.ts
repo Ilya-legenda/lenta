@@ -4,6 +4,7 @@ import type { Bar, DownloadInfo, FindResult, OverviewPayload, ScreenRect, ShellA
 
 const api: ShellApi = {
   platform: process.platform,
+  demo: process.argv.includes('--lenta-demo'),
   onFocusRing(listener) {
     ipcRenderer.on(IPC.focusRing, (_event, rect: ScreenRect | null) => listener(rect));
   },

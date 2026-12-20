@@ -11,6 +11,7 @@ declare global {
 
 const root = document.documentElement;
 root.dataset['platform'] = window.shell.platform;
+root.classList.toggle('demo', window.shell.demo);
 root.style.setProperty('--topbar-height', `${TOPBAR_HEIGHT}px`);
 root.style.setProperty('--ring-width', `${FOCUS_RING_WIDTH}px`);
 root.style.setProperty('--prompt-height', `${PROMPT_BAR_HEIGHT}px`);

@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 
 const dev = process.argv.includes('--dev');
 const outdir = 'dist';
-const staticFiles = ['index.html', 'newtab.html', 'crashed.html'].map((name) => [`src/renderer/${name}`, `${outdir}/renderer/${name}`]);
+const staticFiles = ['index.html', 'newtab.html', 'crashed.html', 'demo-overlay.html'].map((name) => [`src/renderer/${name}`, `${outdir}/renderer/${name}`]);
 
 const common = {
   bundle: true,

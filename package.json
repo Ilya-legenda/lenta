@@ -23,7 +23,8 @@
     "test": "node --test \"src/**/*.test.ts\"",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.core.json",
     "icon": "electron scripts/render-icon.mjs",
-    "dist": "npm run build && electron-builder --publish never"
+    "dist": "npm run build && electron-builder --publish never",
+    "demo": "node scripts/record-demo.mjs"
   },
   "engines": {
     "node": ">=23.6"

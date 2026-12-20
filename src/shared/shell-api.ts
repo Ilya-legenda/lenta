@@ -100,6 +100,8 @@ export type PermissionChoice = 'once' | 'always' | 'block' | 'dismiss';
 /** API the preload exposes to the shell renderer as `window.shell`. Grows with each step. */
 export interface ShellApi {
   readonly platform: string;
+  /** Demo mode (recording docs/demo.gif): the shell hides the mouse cursor. */
+  readonly demo: boolean;
   /** Called whenever the focused tab's on-screen rect changes; null when nothing is focused. */
   onFocusRing(listener: (rect: ScreenRect | null) => void): void;
   onState(listener: (state: ShellState) => void): void;

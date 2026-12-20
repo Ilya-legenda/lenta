@@ -353,3 +353,9 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Demo mode (recording docs/demo.gif): no mouse cursor anywhere in the shell, overview included. */
+.demo,
+.demo * {
+  cursor: none !important;
+}
