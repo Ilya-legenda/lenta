@@ -64,7 +64,15 @@ test/ or *.test.ts next to the layout module.
   `focusWorkspace(Up/Down)`, `focusTabOrWorkspaceUp/Down`, `moveColumnToWorkspace(Up/Down)`
   (inserted right of the target's focused column, focus follows), `moveWorkspaceUp/Down`
   (never past the trailing empty one), `focusTabAnywhere`, `mapLayouts`, `restoreWorkspaces`.
-  Tab ids are unique across all workspaces. Step 1 of 5: not wired into `main/` yet.
+  Tab ids are unique across all workspaces.
+- **In `main/strip.ts`**: `#workspaces` holds the state; `#state` is a getter for the active
+  workspace's strip and `#update(op)` writes it. `#apply(op)` takes a workspace op; a workspace
+  switch relayouts without animation (jumps to that workspace's own view offset; a vertical
+  animation is a later step). `#hideOtherWorkspaces` (in `#relayout`) hides views of tabs not
+  on the active workspace. An empty workspace shows `ShellState.emptyHint` and gives keyboard
+  focus to the shell so Mod keys keep working; closing the very last tab of all still opens a
+  new tab. The overview and tab search (Mod+O, Mod+/) cover the active workspace only until
+  the overview learns workspaces (step 4).
 - Rects are in **strip coordinates**; the caller subtracts the (animated) scroll offset.
   The engine computes the *target* offset; animation toward it lives in `main/`.
 - **Minimal-scroll rule:** if the focused column is already fully visible, offset is unchanged;
@@ -128,6 +136,17 @@ Mod is configurable: default **Option** on macOS, **Alt** elsewhere.
 | Mod+[ / Mod+] | back / forward |
 | Mod+Shift+R | reload |
 | Mod+B | ad blocker off / on for this site |
+| Mod+U / Mod+I, Mod+Page_Down / Mod+Page_Up | workspace below / above |
+| Mod+1…9 | workspace N |
+| Mod+Ctrl+Page_Down / Page_Up (+ Mod+Ctrl+U / I on macOS) | move column to workspace below / above |
+| Mod+Shift+1…9 (+ Mod+Ctrl+1…9 on macOS) | move column to workspace N |
+| Mod+Shift+U / I, Mod+Shift+Page_Down / Page_Up | move workspace down / up |
+
+Workspace actions use niri's names; numbered ones are `focus-workspace N` /
+`move-column-to-workspace N` in config.kdl and `focus-workspace-N` / `move-column-to-workspace-N`
+as `Action` strings (`workspaceNumberAction` parses them). No Mod+Ctrl+letter/digit outside
+macOS: Ctrl+Alt is AltGr on Windows. `focus-tab-or-workspace-down/up` (niri:
+`focus-window-or-workspace-down/up`) exists but is unbound.
 
 URL field: input with no dot and no space → search engine (configurable, default DuckDuckGo).
 
@@ -168,13 +187,16 @@ the userData dir (tests/smoke scripts use a throwaway profile).
 
 ## Session
 
-`session.json` in userData, versioned: columns → tabs `{url, title}` (`""` = new-tab page),
+`session.json` in userData, versioned (v3): `workspaces` (non-empty ones, top to bottom) +
+`activeWorkspace`; each workspace: columns → tabs `{url, title}` (`""` = new-tab page),
 `focusedTab`, `width` **as a fraction** (mapped to the nearest preset on restore, so editing
 presets never scrambles a session), `maximized`, plus `focusedColumn`. Written debounced (1 s,
 atomic temp+rename) on layout changes and navigations, and flushed synchronously on window
 `close`. Restore is **lazy**: tabs load the first time their view becomes visible; until then
 URL/title come from the session. Built via the engine's pure `restoreLayout` (drops empty
-columns, clamps indices). Only http(s)/file/about/data URLs are restored.
+columns, clamps indices) per workspace, via `restoreWorkspaces`. Only http(s)/file/about/data
+URLs are restored. v1/v2 files (before workspaces) load as a single workspace. An empty active
+workspace isn't saved; the one above it comes back active.
 
 **History (session v2):** each tab may carry `history { entries: [{url,title}], index }` —
 URLs and titles only (no Chromium `pageState`), trimmed by `trimHistory` to 50 entries around

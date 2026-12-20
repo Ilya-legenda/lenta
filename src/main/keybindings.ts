@@ -5,7 +5,14 @@ export type ModKey = 'alt' | 'ctrl' | 'meta';
 
 export const DEFAULT_MOD: ModKey = 'alt';
 
+/**
+ * Switch to / move the focused column to workspace N (1 = top), like niri's `focus-workspace N`
+ * and `move-column-to-workspace N`; config.kdl writes them with the number as an argument.
+ */
+export type WorkspaceNumberAction = `focus-workspace-${number}` | `move-column-to-workspace-${number}`;
+
 export type Action =
+  | WorkspaceNumberAction
   | 'focus-column-left'
   | 'focus-column-right'
   | 'focus-tab-down'
@@ -30,7 +37,28 @@ export type Action =
   | 'zoom-out'
   | 'zoom-reset'
   | 'devtools'
-  | 'toggle-adblock-for-site';
+  | 'toggle-adblock-for-site'
+  | 'focus-workspace-down'
+  | 'focus-workspace-up'
+  | 'focus-tab-or-workspace-down'
+  | 'focus-tab-or-workspace-up'
+  | 'move-column-to-workspace-down'
+  | 'move-column-to-workspace-up'
+  | 'move-workspace-down'
+  | 'move-workspace-up';
+
+/** `focus-workspace-3` → { kind: 'focus', number: 3 }; undefined for other actions. */
+export function workspaceNumberAction(action: Action): { kind: 'focus' | 'move'; number: number } | undefined {
+  const match = /^(focus-workspace|move-column-to-workspace)-(\d+)$/.exec(action);
+  return match ? { kind: match[1] === 'focus-workspace' ? 'focus' : 'move', number: Number(match[2]) } : undefined;
+}
+
+/** Mod+1…9 and the column moves to workspace 1…9; Ctrl+Alt is AltGr on Windows, so macOS only. */
+const NUMBERED: readonly Binding[] = [1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((n): Binding[] => [
+  { code: `Digit${n}`, mods: ['mod'], action: `focus-workspace-${n}` },
+  { code: `Digit${n}`, mods: ['mod', 'shift'], action: `move-column-to-workspace-${n}` },
+  { code: `Digit${n}`, mods: ['mod', 'ctrl'], action: `move-column-to-workspace-${n}`, platform: 'mac' },
+]);
 
 /** The subset of Electron's `Input` (before-input-event) that matching needs. */
 export interface KeyInput {
@@ -84,6 +112,22 @@ export const BINDINGS: readonly Binding[] = [
   { code: 'BracketRight', mods: ['mod'], action: 'forward' },
   { code: 'KeyR', mods: ['mod', 'shift'], action: 'reload' },
   { code: 'KeyB', mods: ['mod'], action: 'toggle-adblock-for-site' },
+
+  // Workspaces, as in niri. Mod+Ctrl+letter would also swallow AltGr+letter on Windows (some
+  // layouts type characters with it), so those niri keys are macOS only; Page_Down/Up are safe.
+  { code: 'KeyU', mods: ['mod'], action: 'focus-workspace-down' },
+  { code: 'KeyI', mods: ['mod'], action: 'focus-workspace-up' },
+  { code: 'PageDown', mods: ['mod'], action: 'focus-workspace-down' },
+  { code: 'PageUp', mods: ['mod'], action: 'focus-workspace-up' },
+  { code: 'KeyU', mods: ['mod', 'ctrl'], action: 'move-column-to-workspace-down', platform: 'mac' },
+  { code: 'KeyI', mods: ['mod', 'ctrl'], action: 'move-column-to-workspace-up', platform: 'mac' },
+  { code: 'PageDown', mods: ['mod', 'ctrl'], action: 'move-column-to-workspace-down' },
+  { code: 'PageUp', mods: ['mod', 'ctrl'], action: 'move-column-to-workspace-up' },
+  { code: 'KeyU', mods: ['mod', 'shift'], action: 'move-workspace-down' },
+  { code: 'KeyI', mods: ['mod', 'shift'], action: 'move-workspace-up' },
+  { code: 'PageDown', mods: ['mod', 'shift'], action: 'move-workspace-down' },
+  { code: 'PageUp', mods: ['mod', 'shift'], action: 'move-workspace-up' },
+  ...NUMBERED,
 
   { code: 'KeyF', mods: ['primary'], action: 'find' },
   { code: 'Equal', mods: ['primary'], action: 'zoom-in' },

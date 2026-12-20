@@ -1,7 +1,7 @@
 import { shell as electronShell, screen, WebContentsView, type BrowserWindow, type Rectangle, type WebContents } from 'electron';
 import path from 'node:path';
 import * as layout from '../core/layout/index.ts';
-import type { ColumnSpec, Layout, LayoutState, TabId } from '../core/layout/index.ts';
+import type { ColumnSpec, Layout, LayoutState, TabId, WorkspaceSpec, WorkspacesState } from '../core/layout/index.ts';
 import { IPC, PROMPT_BAR_HEIGHT, TOPBAR_HEIGHT } from '../shared/constants.ts';
 import type { Bar, NoticeChoice, OverviewPayload, OverviewTab, PermissionChoice, ScreenRect, ShellState } from '../shared/shell-api.ts';
 import type { Adblock } from './adblock.ts';
@@ -12,8 +12,9 @@ import { googleSignInBlockTarget } from './google-signin.ts';
 import { CRASHED_URL, NEW_TAB_URL } from './pages.ts';
 import { describeKeys, originOf, type SiteKey } from './permissions.ts';
 import type { SitePermissions } from './site-permissions.ts';
-import { matchAction, type Action } from './keybindings.ts';
-import { trimHistory, type Session, type SessionColumn, type SessionTab, type TabHistory } from './session.ts';
+import { chordLabel } from './binds.ts';
+import { matchAction, workspaceNumberAction, type Action } from './keybindings.ts';
+import { trimHistory, type Session, type SessionColumn, type SessionTab, type SessionWorkspace, type TabHistory } from './session.ts';
 import { SnapshotStore } from './snapshots.ts';
 import { resolveInput } from './url-input.ts';
 import { nextZoom } from './zoom.ts';
@@ -45,6 +46,26 @@ const LAYOUT_ACTIONS: Partial<Record<Action, (state: LayoutState) => LayoutState
   'cycle-width': layout.cycleWidth,
   'toggle-maximize': layout.toggleMaximize,
 };
+
+/** Actions that switch or rearrange workspaces. */
+const WORKSPACE_ACTIONS: Partial<Record<Action, (state: WorkspacesState) => WorkspacesState>> = {
+  'focus-workspace-down': layout.focusWorkspaceDown,
+  'focus-workspace-up': layout.focusWorkspaceUp,
+  'focus-tab-or-workspace-down': layout.focusTabOrWorkspaceDown,
+  'focus-tab-or-workspace-up': layout.focusTabOrWorkspaceUp,
+  'move-column-to-workspace-down': layout.moveColumnToWorkspaceDown,
+  'move-column-to-workspace-up': layout.moveColumnToWorkspaceUp,
+  'move-workspace-down': layout.moveWorkspaceDown,
+  'move-workspace-up': layout.moveWorkspaceUp,
+};
+
+/** The engine operation for a workspace action (including `focus-workspace-3` and the like). */
+function workspaceOp(action: Action): ((state: WorkspacesState) => WorkspacesState) | undefined {
+  const numbered = workspaceNumberAction(action);
+  if (!numbered) return WORKSPACE_ACTIONS[action];
+  const index = numbered.number - 1;
+  return numbered.kind === 'focus' ? (state) => layout.focusWorkspace(state, index) : (state) => layout.moveColumnToWorkspace(state, index);
+}
 
 /** How a tab's view comes to life. */
 interface TabInit {
@@ -95,16 +116,18 @@ interface PendingPrompt {
 }
 
 /**
- * Owns the layout state and the tab views of one window: applies engine operations, animates
- * the view offset, positions/shows/hides views, snapshots tabs for the overview and keeps the
- * shell (focus ring, URL bar, minimap, overview) in sync.
+ * Owns the workspaces and the tab views of one window: applies engine operations, animates the
+ * view offset, positions/shows/hides views (only the active workspace's are ever shown),
+ * snapshots tabs for the overview and keeps the shell (focus ring, URL bar, minimap, overview)
+ * in sync.
  */
 export class Strip {
   readonly #win: BrowserWindow;
   #config: Config;
   readonly #tabs = new Map<TabId, Tab>();
   readonly #animator: Animator;
-  #state: LayoutState;
+  #workspaces: WorkspacesState;
+  /** Computed for the active workspace. */
   #layout: Layout;
   #nextId = 1;
   #lastRing: ScreenRect | null = null;
@@ -147,7 +170,7 @@ export class Strip {
         this.#pushShellState();
       }, ADBLOCK_COUNT_INTERVAL_MS);
     };
-    this.#state = layout.createLayout(this.#layoutOptions());
+    this.#workspaces = layout.createWorkspaces(this.#layoutOptions());
     this.#layout = layout.computeLayout(this.#state, 0, 0, 0);
     this.#animator = new Animator({
       initial: 0,
@@ -183,11 +206,21 @@ export class Strip {
     win.on('closed', () => this.#dispose());
   }
 
+  /** The active workspace's strip. */
+  get #state(): LayoutState {
+    return layout.activeLayout(this.#workspaces);
+  }
+
+  /** Applies a strip operation to the active workspace (no relayout). */
+  #update(op: (state: LayoutState) => LayoutState): void {
+    this.#workspaces = layout.updateActive(this.#workspaces, op);
+  }
+
   /** Opens a tab in a new column right of the focused one. Without a URL: new-tab page + URL bar. */
   openTab(url?: string): TabId {
     const id = this.#newId();
     const tab = this.#createTab(id);
-    this.#state = layout.addTab(this.#state, id);
+    this.#update((state) => layout.addTab(state, id));
     this.#relayout(true);
     this.#focusWebContents();
     load(tab.view.webContents, url ?? NEW_TAB_URL);
@@ -200,33 +233,46 @@ export class Strip {
    * visible, so restoring 50 tabs only loads the few on screen.
    */
   restore(session: Session): void {
-    const specs: ColumnSpec[] = session.columns.map((column) => ({
-      tabs: column.tabs.map((saved) => {
-        const id = this.#newId();
-        this.#createTab(id, { lazy: saved });
-        return id;
-      }),
-      focusedTab: column.focusedTab,
-      widthIndex: nearestIndex(this.#config.widthPresets, column.width),
-      maximized: column.maximized,
+    const specs: WorkspaceSpec[] = session.workspaces.map((workspace) => ({
+      focusedColumn: workspace.focusedColumn,
+      columns: workspace.columns.map(
+        (column): ColumnSpec => ({
+          tabs: column.tabs.map((saved) => {
+            const id = this.#newId();
+            this.#createTab(id, { lazy: saved });
+            return id;
+          }),
+          focusedTab: column.focusedTab,
+          widthIndex: nearestIndex(this.#config.widthPresets, column.width),
+          maximized: column.maximized,
+        }),
+      ),
     }));
-    this.#state = layout.restoreLayout(specs, session.focusedColumn, this.#layoutOptions());
+    this.#workspaces = layout.restoreWorkspaces(specs, session.activeWorkspace, this.#layoutOptions());
     this.#relayout(false);
     this.#focusWebContents();
   }
 
-  /** Current strip as a session to save. */
+  /** Current workspaces as a session to save (empty ones left out). */
   toSession(): Session {
-    const columns: SessionColumn[] = this.#state.columns.map((column) => ({
-      tabs: column.tabs.map((id) => {
-        const tab = this.#tabs.get(id);
-        return tab ? this.#savedTab(tab) : { url: '', title: '' };
-      }),
-      focusedTab: column.focusedTab,
-      width: this.#state.widthPresets[column.widthIndex] ?? 0.5,
-      maximized: column.maximized,
-    }));
-    return { version: 2, focusedColumn: this.#state.focusedColumn, columns };
+    const workspaces: SessionWorkspace[] = [];
+    let activeWorkspace = 0;
+    this.#workspaces.workspaces.forEach(({ layout: strip }, index) => {
+      if (strip.columns.length === 0) return;
+      // An empty active workspace isn't saved: the one above it comes back as active.
+      if (index <= this.#workspaces.active) activeWorkspace = workspaces.length;
+      const columns: SessionColumn[] = strip.columns.map((column) => ({
+        tabs: column.tabs.map((id) => {
+          const tab = this.#tabs.get(id);
+          return tab ? this.#savedTab(tab) : { url: '', title: '' };
+        }),
+        focusedTab: column.focusedTab,
+        width: strip.widthPresets[column.widthIndex] ?? 0.5,
+        maximized: column.maximized,
+      }));
+      workspaces.push({ focusedColumn: strip.focusedColumn, columns });
+    });
+    return { version: 3, workspaces, activeWorkspace };
   }
 
   #newId(): TabId {
@@ -245,7 +291,7 @@ export class Strip {
   #adoptPopup(contents: WebContents): void {
     const id = this.#newId();
     this.#createTab(id, { adopt: contents });
-    this.#state = layout.addTab(this.#state, id);
+    this.#update((state) => layout.addTab(state, id));
     this.#relayout(true);
     this.#focusWebContents();
   }
@@ -270,7 +316,7 @@ export class Strip {
         }
         const id = this.#newId();
         const tab = this.#createTab(id);
-        this.#state = layout.addTab(this.#state, id);
+        this.#update((state) => layout.addTab(state, id));
         this.#relayout(true);
         this.#focusWebContents();
         return tab.view.webContents;
@@ -370,21 +416,22 @@ export class Strip {
    * pages aren't worth reopening; contents the page already destroyed can't be read any more.
    */
   #rememberClosed(tab: Tab): void {
-    const placement = layout.placementOf(this.#state, tab.id);
+    const index = layout.findTabWorkspace(this.#workspaces, tab.id);
+    const placement = index === undefined ? undefined : layout.placementOf(this.#workspaces.workspaces[index]!.layout, tab.id);
     if (!placement || (tab.pendingUrl === undefined && tab.view.webContents.isDestroyed())) return;
     const saved = this.#savedTab(tab);
     if (saved.url === '' && !saved.history) return;
     this.#closed = [...this.#closed.slice(1 - MAX_CLOSED_TABS), { placement, saved }];
   }
 
-  /** Brings back the most recently closed tab where it was, with its history, and focuses it. */
+  /** Brings back the most recently closed tab where it was (on the active workspace), with its history, and focuses it. */
   #reopenClosedTab(): void {
     const last = this.#closed.at(-1);
     if (!last) return;
     this.#closed = this.#closed.slice(0, -1);
     const id = this.#newId();
     this.#createTab(id, { lazy: last.saved }); // loads (with its history) as soon as it's visible
-    this.#state = layout.insertTab(this.#state, id, last.placement);
+    this.#update((state) => layout.insertTab(state, id, last.placement));
     this.#relayout(true);
     this.#focusWebContents();
   }
@@ -460,7 +507,12 @@ export class Strip {
     if (this.#overview) return true;
     const op = LAYOUT_ACTIONS[action];
     if (op) {
-      this.#apply(op);
+      this.#apply((state) => layout.updateActive(state, op));
+      return true;
+    }
+    const wsOp = workspaceOp(action);
+    if (wsOp) {
+      this.#apply(wsOp);
       return true;
     }
     const contents = this.#focusedContents();
@@ -526,23 +578,32 @@ export class Strip {
     }
   }
 
-  #apply(op: (state: LayoutState) => LayoutState): void {
-    const next = op(this.#state);
-    if (next === this.#state) return;
-    const focusChanged = layout.focusedTabId(next) !== layout.focusedTabId(this.#state);
-    this.#state = next;
-    this.#relayout(true);
-    if (focusChanged) this.#focusWebContents();
+  /**
+   * Applies an engine operation. Scrolling animates within a workspace; switching workspaces
+   * jumps straight to the other workspace's own scroll position.
+   */
+  #apply(op: (state: WorkspacesState) => WorkspacesState): void {
+    const before = this.#workspaces;
+    const next = op(before);
+    if (next === before) return;
+    const switched = before.workspaces[before.active]!.id !== next.workspaces[next.active]!.id;
+    const focusChanged = layout.focusedTabId(layout.activeLayout(next)) !== layout.focusedTabId(this.#state);
+    this.#workspaces = next;
+    this.#relayout(!switched);
+    if (focusChanged || switched) this.#focusWebContents();
   }
 
   /** A click inside a tab makes it the layout's focused tab (scrolling it fully into view). */
   #onTabClicked(id: TabId): void {
     if (layout.focusedTabId(this.#state) === id) return;
-    this.#state = layout.focusTab(this.#state, id);
+    this.#update((state) => layout.focusTab(state, id));
     this.#relayout(true);
   }
 
-  /** Closes a tab's view (if still open) and drops it from the layout. Never leaves the strip empty. */
+  /**
+   * Closes a tab's view (if still open) and drops it from its workspace. A workspace left empty
+   * stays while it's the active one; closing the very last tab of all opens a new one.
+   */
   #removeTab(id: TabId): void {
     const tab = this.#tabs.get(id);
     if (!tab) return;
@@ -554,7 +615,7 @@ export class Strip {
     if (!this.#win.isDestroyed()) this.#win.contentView.removeChildView(tab.view);
     if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
 
-    this.#state = layout.closeTab(this.#state, id);
+    this.#workspaces = layout.closeTabAnywhere(this.#workspaces, id);
     if (this.#win.isDestroyed()) return;
     if (this.#tabs.size === 0) {
       this.openTab();
@@ -609,7 +670,7 @@ export class Strip {
   #closeOverview(id: TabId): void {
     if (!this.#overview) return;
     this.#overview = false;
-    this.#state = layout.focusTab(this.#state, id);
+    this.#update((state) => layout.focusTab(state, id));
     this.#relayout(false);
     this.#focusWebContents();
   }
@@ -771,7 +832,7 @@ export class Strip {
       previous.widthPresets.length !== config.widthPresets.length ||
       previous.widthPresets.some((p, i) => p !== config.widthPresets[i])
     ) {
-      this.#state = layout.setWidthPresets(this.#state, this.#layoutOptions());
+      this.#workspaces = layout.mapLayouts(this.#workspaces, (state) => layout.setWidthPresets(state, this.#layoutOptions()));
     }
     if (previous.discardAfterMinutes !== config.discardAfterMinutes) this.#startDiscardTimer();
     this.#relayout(false);
@@ -863,13 +924,29 @@ export class Strip {
   #relayout(animate: boolean): void {
     const { width, height } = this.#viewport();
     this.#layout = layout.computeLayout(this.#state, width, height, this.#config.gap);
-    this.#state = layout.setViewOffset(this.#state, this.#layout.scrollOffset);
+    this.#update((state) => layout.setViewOffset(state, this.#layout.scrollOffset));
+    this.#hideOtherWorkspaces();
     if (animate) this.#animator.animateTo(this.#layout.scrollOffset);
     else this.#animator.jumpTo(this.#layout.scrollOffset);
     // Rects may have changed even when the offset didn't (e.g. resize, insert).
     this.#applyFrame(this.#animator.value);
     this.#pushShellState();
     this.onSessionChange?.();
+  }
+
+  /** Hides the views of tabs not on the active workspace (after a switch or a column move). */
+  #hideOtherWorkspaces(): void {
+    const active = new Set(this.#layout.tabs.map((rect) => rect.tabId));
+    let hidden = false;
+    for (const tab of this.#tabs.values()) {
+      if (!tab.visible || active.has(tab.id)) continue;
+      void this.#capture(tab.id); // its last look, for the overview
+      tab.visible = false;
+      tab.view.setVisible(false);
+      tab.hiddenSince = Date.now();
+      hidden = true;
+    }
+    if (hidden) this.#restoreFocusSoon();
   }
 
   #applyFrame(offset: number): void {
@@ -964,6 +1041,8 @@ export class Strip {
       zoom: contents ? Math.round(contents.getZoomFactor() * 100) / 100 : 1,
       site: this.#siteInfo(tab),
       adblock: contents ? this.#adblock.status(contents) : null,
+      workspace: { index: this.#workspaces.active, count: this.#workspaces.workspaces.length },
+      emptyHint: this.#state.columns.length === 0 ? this.#emptyHint() : null,
       columns: this.#state.columns.map((column, index) => ({
         tabs: column.tabs.length,
         focusedTab: column.focusedTab,
@@ -982,14 +1061,24 @@ export class Strip {
     this.#syncBar();
   }
 
+  /** "Empty workspace · ⌥T new tab", with the keys actually bound. */
+  #emptyHint(): string {
+    const binding = this.#config.binds.find((b) => b.action === 'new-tab' && (!b.platform || (b.platform === 'mac') === (process.platform === 'darwin')));
+    const keys = binding ? ` · ${chordLabel(binding, this.#config.mod, process.platform)} new tab` : '';
+    return `Empty workspace${keys}`;
+  }
+
   #focusedContents(): WebContents | undefined {
     const id = layout.focusedTabId(this.#state);
     const contents = id === undefined ? undefined : this.#tabs.get(id)?.view.webContents;
     return contents && !contents.isDestroyed() ? contents : undefined;
   }
 
+  /** Keyboard focus to the focused tab; on an empty workspace, to the shell (keys keep working). */
   #focusWebContents(): void {
-    this.#focusedContents()?.focus();
+    const contents = this.#focusedContents();
+    if (contents) contents.focus();
+    else if (!this.#win.isDestroyed()) this.#win.webContents.focus();
   }
 
   #dispose(): void {

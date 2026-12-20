@@ -15,6 +15,8 @@ keyboard.
 - **Minimal scrolling.** The view scrolls just enough to keep the focused column fully visible,
   with a short ease-out animation (niri's default behavior).
 - **Widths.** Columns are 1/3, 1/2 or 2/3 of the window, or maximized to full width.
+- **Workspaces.** Like niri's: strips stacked vertically, each with its own columns. There's
+  always an empty one at the bottom; an emptied one disappears once you leave it.
 - **Overview.** Zoom out to see the whole strip, pick a tab, and zoom back in on it.
 - **Session restore.** Columns, stacks, widths, URLs, back/forward history and focus are restored on launch. Tabs
   load lazily, when they first scroll into view.
@@ -80,6 +82,16 @@ layout.
 | `Mod+[` / `Mod+]` | Back / forward |
 | `Mod+Shift+R` | Reload |
 | `Mod+B` | Turn the ad blocker off / on for this site (reloads the page) |
+| `Mod+U` / `Mod+I` (or `Mod+Page_Down` / `Mod+Page_Up`) | Workspace below / above |
+| `Mod+1` … `Mod+9` | Workspace 1 … 9 (counted from the top) |
+| `Mod+Ctrl+Page_Down` / `Mod+Ctrl+Page_Up` (macOS also `Mod+Ctrl+U` / `Mod+Ctrl+I`) | Move the column to the workspace below / above, and follow it |
+| `Mod+Shift+1` … `Mod+Shift+9` (macOS also `Mod+Ctrl+1` … `9`) | Move the column to workspace 1 … 9 |
+| `Mod+Shift+U` / `Mod+Shift+I` (or with `Page_Down` / `Page_Up`) | Move the workspace down / up |
+
+niri's `Mod+Ctrl+letter` / `Mod+Ctrl+digit` keys are bound on macOS only: on Windows, Ctrl+Alt
+is AltGr, and some keyboard layouts type characters with it. `focus-window-or-workspace-down` /
+`-up` (the next tab in the column, or the next workspace from its end) can be bound in
+`config.kdl`.
 
 **Browser keys** use the platform's usual modifier, **Cmd** on macOS and **Ctrl** elsewhere,
 so they never clash with `Mod`:

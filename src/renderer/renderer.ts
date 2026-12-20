@@ -22,7 +22,9 @@ const minimap = document.getElementById('minimap')!;
 const topbar = document.getElementById('topbar')!;
 const zoomBadge = document.getElementById('zoom')!;
 
-let current: ShellState = { url: '', loading: false, site: null, zoom: 1, adblock: null, columns: [] };
+const emptyHint = document.getElementById('empty-hint')!;
+
+let current: ShellState = { url: '', loading: false, site: null, zoom: 1, adblock: null, workspace: { index: 0, count: 1 }, emptyHint: null, columns: [] };
 
 // ---------------------------------------------------------------------------------------------
 // Focus ring
@@ -54,6 +56,8 @@ window.shell.onState((state) => {
   zoomBadge.hidden = state.zoom === 1;
   zoomBadge.textContent = `${Math.round(state.zoom * 100)}%`;
   renderMinimap(state);
+  emptyHint.hidden = state.emptyHint === null;
+  emptyHint.textContent = state.emptyHint ?? '';
 });
 
 window.shell.onFocusUrl(() => {
@@ -268,8 +272,27 @@ sitePerms.addEventListener('click', () => {
 // ---------------------------------------------------------------------------------------------
 // Minimap: one group of dots per column, one dot per tab.
 
+/**
+ * One bar per workspace, top to bottom, the active one highlighted and the trailing empty one
+ * hollow. Left out while there's only the first workspace (plus the empty one below it).
+ */
+function renderWorkspaces(state: ShellState): HTMLElement[] {
+  const { index, count } = state.workspace;
+  if (count <= 2 && index === 0) return [];
+  const stack = document.createElement('div');
+  stack.className = 'workspaces';
+  stack.title = `Workspace ${index + 1} of ${count}`;
+  for (let i = 0; i < count; i++) {
+    const bar = document.createElement('span');
+    bar.className = i === index ? 'workspace active' : i === count - 1 ? 'workspace empty' : 'workspace';
+    stack.append(bar);
+  }
+  return [stack];
+}
+
 function renderMinimap(state: ShellState): void {
   minimap.replaceChildren(
+    ...renderWorkspaces(state),
     ...state.columns.map((column) => {
       const group = document.createElement('div');
       group.className = column.focused ? 'column focused' : 'column';

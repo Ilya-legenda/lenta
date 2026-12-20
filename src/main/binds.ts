@@ -1,10 +1,10 @@
 // `binds { … }` in config.kdl, niri-style. Pure; unit-tested.
 import type { Node } from '@bgotink/kdl';
 import { getLocation } from '@bgotink/kdl';
-import { BINDINGS, type Action, type Binding, type ModToken } from './keybindings.ts';
+import { BINDINGS, workspaceNumberAction, type Action, type Binding, type ModToken, type WorkspaceNumberAction } from './keybindings.ts';
 
 /** Action names accepted in binds: lenta's own, plus niri's name where there's an equivalent. */
-const ACTIONS: Record<string, Action> = {
+const ACTIONS: Record<string, Exclude<Action, WorkspaceNumberAction>> = {
   'focus-column-left': 'focus-column-left',
   'focus-column-right': 'focus-column-right',
   'focus-tab-down': 'focus-tab-down',
@@ -37,10 +37,25 @@ const ACTIONS: Record<string, Action> = {
   'zoom-reset': 'zoom-reset',
   devtools: 'devtools',
   'toggle-adblock-for-site': 'toggle-adblock-for-site',
+  'focus-workspace-down': 'focus-workspace-down',
+  'focus-workspace-up': 'focus-workspace-up',
+  'focus-tab-or-workspace-down': 'focus-tab-or-workspace-down',
+  'focus-tab-or-workspace-up': 'focus-tab-or-workspace-up',
+  'focus-window-or-workspace-down': 'focus-tab-or-workspace-down',
+  'focus-window-or-workspace-up': 'focus-tab-or-workspace-up',
+  'move-column-to-workspace-down': 'move-column-to-workspace-down',
+  'move-column-to-workspace-up': 'move-column-to-workspace-up',
+  'move-workspace-down': 'move-workspace-down',
+  'move-workspace-up': 'move-workspace-up',
 };
 
+/** Actions that take a workspace number, like niri's `focus-workspace 3`. */
+const NUMBERED_ACTIONS = new Set(['focus-workspace', 'move-column-to-workspace']);
+/** Workspace numbers accepted in binds (1 = top). */
+const MAX_WORKSPACE_NUMBER = 99;
+
 /** The name written into a generated config.kdl: niri's where it exists, so niri users feel at home. */
-const PREFERRED_NAME: Record<Action, string> = {
+const PREFERRED_NAME: Record<Exclude<Action, WorkspaceNumberAction>, string> = {
   'focus-column-left': 'focus-column-left',
   'focus-column-right': 'focus-column-right',
   'focus-tab-down': 'focus-window-down',
@@ -66,7 +81,35 @@ const PREFERRED_NAME: Record<Action, string> = {
   'zoom-reset': 'zoom-reset',
   devtools: 'devtools',
   'toggle-adblock-for-site': 'toggle-adblock-for-site',
+  'focus-workspace-down': 'focus-workspace-down',
+  'focus-workspace-up': 'focus-workspace-up',
+  'focus-tab-or-workspace-down': 'focus-window-or-workspace-down',
+  'focus-tab-or-workspace-up': 'focus-window-or-workspace-up',
+  'move-column-to-workspace-down': 'move-column-to-workspace-down',
+  'move-column-to-workspace-up': 'move-column-to-workspace-up',
+  'move-workspace-down': 'move-workspace-down',
+  'move-workspace-up': 'move-workspace-up',
 };
+
+/** An action as written in config.kdl: `focus-window-down`, `focus-workspace 3`. */
+function actionKdl(action: Action): string {
+  const numbered = workspaceNumberAction(action);
+  return numbered ? `${numbered.kind === 'focus' ? 'focus-workspace' : 'move-column-to-workspace'} ${numbered.number}` : PREFERRED_NAME[action as Exclude<Action, WorkspaceNumberAction>];
+}
+
+/** The action a node inside a bind names, or why it can't be used. */
+function parseAction(node: Node): Action | { error: string } {
+  const name = node.getName();
+  if (NUMBERED_ACTIONS.has(name)) {
+    const n = node.getArgument(0);
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > MAX_WORKSPACE_NUMBER) {
+      return { error: `"${name}" needs a workspace number from 1 to ${MAX_WORKSPACE_NUMBER}, e.g. ${name} 1` };
+    }
+    return name === 'focus-workspace' ? `focus-workspace-${n}` : `move-column-to-workspace-${n}`;
+  }
+  const action = ACTIONS[name];
+  return action ?? { error: `unknown action "${name}"` };
+}
 
 const MODIFIERS: Record<string, ModToken> = {
   mod: 'mod',
@@ -174,16 +217,17 @@ export function parseBinds(nodes: readonly Node[]): { binds: Binding[]; errors: 
       continue;
     }
     const actions = node.children?.nodes ?? [];
-    const actionName = actions[0]?.getName();
-    const action = actionName === undefined ? undefined : ACTIONS[actionName];
-    if (actions.length !== 1 || !action) {
+    if (actions.length !== 1) {
       errors.push(
         actions.length === 0
           ? `binds: "${name}" has no action, e.g. ${name} { focus-column-left; }${at}`
-          : actions.length > 1
-            ? `binds: "${name}" has ${actions.length} actions; one per key${at}`
-            : `binds: unknown action "${actionName}" for "${name}"${at}`,
+          : `binds: "${name}" has ${actions.length} actions; one per key${at}`,
       );
+      continue;
+    }
+    const action = parseAction(actions[0]!);
+    if (typeof action !== 'string') {
+      errors.push(`binds: ${action.error} for "${name}"${at}`);
       continue;
     }
     const key = chordKey(chord);
@@ -210,7 +254,7 @@ export function chordText(binding: Pick<Binding, 'mods' | 'code'>): string {
 export function renderBindsKdl(platform: string, bindings: readonly Binding[] = BINDINGS): string {
   const lines = bindings
     .filter((b) => !b.platform || (b.platform === 'mac') === (platform === 'darwin'))
-    .map((b) => `    ${chordText(b)} { ${PREFERRED_NAME[b.action]}; }`);
+    .map((b) => `    ${chordText(b)} { ${actionKdl(b.action)}; }`);
   return `binds {\n${lines.join('\n')}\n}\n`;
 }
 
@@ -218,7 +262,7 @@ export function renderBindsKdl(platform: string, bindings: readonly Binding[] = 
 const KEY_LABELS: Record<string, string> = {
   Comma: ',', Period: '.', Slash: '/', Backslash: '\\', Semicolon: ';', Quote: "'", Backquote: '`',
   Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']',
-  ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓',
+  ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', PageUp: 'PgUp', PageDown: 'PgDn',
   Enter: 'Enter', Tab: 'Tab', Space: 'Space', Escape: 'Esc', Backspace: '⌫', Delete: 'Del',
   NumpadAdd: 'Num+', NumpadSubtract: 'Num-', Numpad0: 'Num0',
 };
@@ -259,6 +303,11 @@ const CHEAT_SHEET: readonly { actions: readonly (readonly [Action, string])[]; t
   { actions: [['cycle-width', 'cycle width'], ['toggle-maximize', 'maximize']], together: 'cycle width / maximize' },
   { actions: [['consume-into-column', 'stack into column'], ['expel-from-column', 'take out of column']], together: 'stack into / out of column' },
   { actions: [['toggle-overview', 'overview'], ['search-tabs', 'search tabs']], together: 'overview / search tabs' },
+  { actions: [['focus-workspace-down', 'workspace below'], ['focus-workspace-up', 'workspace above']], together: 'workspace below / above' },
+  {
+    actions: [['move-column-to-workspace-down', 'move column to the workspace below'], ['move-column-to-workspace-up', 'move column to the workspace above']],
+    together: 'move column to the workspace below / above',
+  },
   { actions: [['toggle-adblock-for-site', 'ad blocker on this site']], together: 'ad blocker on this site' },
   { actions: [['find', 'find in page']], together: 'find in page' },
 ];

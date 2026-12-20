@@ -3,8 +3,8 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 export const SESSION_FILE = 'session.json';
-/** v2 added per-tab back/forward history; v1 files are still read. */
-const VERSION = 2;
+/** v2 added per-tab back/forward history, v3 workspaces; v1 and v2 files are still read. */
+const VERSION = 3;
 
 /** Back/forward entries kept per tab: enough to be useful, small enough for a readable file. */
 export const MAX_HISTORY = 50;
@@ -40,10 +40,18 @@ export interface SessionColumn {
   readonly maximized: boolean;
 }
 
-export interface Session {
-  readonly version: typeof VERSION;
+/** One workspace's strip. */
+export interface SessionWorkspace {
   readonly focusedColumn: number;
   readonly columns: readonly SessionColumn[];
+}
+
+export interface Session {
+  readonly version: typeof VERSION;
+  /** Workspaces top to bottom, without empty ones. */
+  readonly workspaces: readonly SessionWorkspace[];
+  /** Index into `workspaces`. */
+  readonly activeWorkspace: number;
 }
 
 /**
@@ -72,9 +80,33 @@ function parseHistory(raw: unknown): TabHistory | undefined {
   return shown === -1 ? undefined : trimHistory(entries, shown);
 }
 
-/** Validates a parsed session.json; returns undefined if it is unusable. Bad tabs are dropped. */
+/**
+ * Validates a parsed session.json; returns undefined if it is unusable. Bad tabs are dropped,
+ * then empty columns and workspaces (the active one follows the workspace it pointed at, or the
+ * one above). A v1/v2 file, from before workspaces, becomes a single workspace.
+ */
 export function parseSession(raw: unknown): Session | undefined {
-  if (!isRecord(raw) || (raw['version'] !== 1 && raw['version'] !== VERSION) || !Array.isArray(raw['columns'])) return undefined;
+  if (!isRecord(raw)) return undefined;
+  if (raw['version'] === 1 || raw['version'] === 2) {
+    const workspace = parseWorkspace(raw);
+    return workspace ? { version: VERSION, workspaces: [workspace], activeWorkspace: 0 } : undefined;
+  }
+  if (raw['version'] !== VERSION || !Array.isArray(raw['workspaces'])) return undefined;
+  const active = integer(raw['activeWorkspace']);
+  const workspaces: SessionWorkspace[] = [];
+  let activeWorkspace = 0;
+  raw['workspaces'].forEach((entry, index) => {
+    const workspace = parseWorkspace(entry);
+    if (!workspace) return;
+    if (index <= active) activeWorkspace = workspaces.length;
+    workspaces.push(workspace);
+  });
+  return workspaces.length === 0 ? undefined : { version: VERSION, workspaces, activeWorkspace };
+}
+
+/** One workspace (or a whole v1/v2 file): undefined when no tab in it is usable. */
+function parseWorkspace(raw: unknown): SessionWorkspace | undefined {
+  if (!isRecord(raw) || !Array.isArray(raw['columns'])) return undefined;
   const columns: SessionColumn[] = [];
   for (const col of raw['columns']) {
     if (!isRecord(col) || !Array.isArray(col['tabs'])) continue;
@@ -92,7 +124,7 @@ export function parseSession(raw: unknown): Session | undefined {
     });
   }
   if (columns.length === 0) return undefined;
-  return { version: VERSION, focusedColumn: integer(raw['focusedColumn']), columns };
+  return { focusedColumn: integer(raw['focusedColumn']), columns };
 }
 
 export function loadSession(dir: string): Session | undefined {

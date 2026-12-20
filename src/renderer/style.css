@@ -199,6 +199,47 @@ body {
   opacity: 0.6;
 }
 
+#minimap .workspaces {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-right: 4px;
+}
+
+#minimap .workspace {
+  width: 10px;
+  height: 3px;
+  border-radius: 1px;
+  background: var(--muted);
+  opacity: 0.6;
+}
+
+#minimap .workspace.active {
+  background: var(--accent);
+  opacity: 1;
+}
+
+#minimap .workspace.empty {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--muted);
+}
+
+/* The middle of an empty workspace. */
+#empty-hint {
+  position: fixed;
+  inset: 40px 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 15px;
+  pointer-events: none;
+}
+
+#empty-hint[hidden] {
+  display: none;
+}
+
 #minimap .dot.focused {
   background: var(--accent);
   opacity: 1;

@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { loadSession, MAX_HISTORY, parseSession, SESSION_FILE, SessionWriter, trimHistory, type Session } from './session.ts';
 
-const SESSION: Session = {
-  version: 2,
+/** The columns of a v2 file (before workspaces). */
+const V2_COLUMNS = {
   focusedColumn: 1,
   columns: [
     { tabs: [{ url: 'https://example.com/', title: 'Example' }], focusedTab: 0, width: 0.5, maximized: false },
@@ -33,6 +33,12 @@ const SESSION: Session = {
   ],
 };
 
+const SESSION: Session = {
+  version: 3,
+  workspaces: [V2_COLUMNS, { focusedColumn: 0, columns: [{ tabs: [{ url: 'https://kdl.dev/', title: 'KDL' }], focusedTab: 0, width: 0.5, maximized: false }] }],
+  activeWorkspace: 1,
+};
+
 function tempDir(): string {
   return mkdtempSync(path.join(tmpdir(), 'niri-session-'));
 }
@@ -43,7 +49,16 @@ describe('parseSession', () => {
   });
 
   it('rejects unusable input', () => {
-    for (const bad of [null, [], {}, { version: 3, columns: [{ tabs: [{ url: '' }] }] }, { version: 1, columns: 'x' }, { version: 2, columns: [] }]) {
+    for (const bad of [
+      null,
+      [],
+      {},
+      { version: 4, workspaces: [] },
+      { version: 3, columns: [{ tabs: [{ url: '' }] }] },
+      { version: 3, workspaces: [{ columns: [] }] },
+      { version: 1, columns: 'x' },
+      { version: 2, columns: [] },
+    ]) {
       assert.equal(parseSession(bad), undefined, JSON.stringify(bad));
     }
   });
@@ -58,17 +73,33 @@ describe('parseSession', () => {
       ],
     });
     assert.deepEqual(session, {
-      version: 2,
-      focusedColumn: 0,
-      columns: [{ tabs: [{ url: 'https://a.example/', title: '' }], focusedTab: 0, width: 0.5, maximized: false }],
+      version: 3,
+      workspaces: [{ focusedColumn: 0, columns: [{ tabs: [{ url: 'https://a.example/', title: '' }], focusedTab: 0, width: 0.5, maximized: false }] }],
+      activeWorkspace: 0,
     });
+  });
+
+  it('reads a version 2 file (before workspaces) as a single workspace', () => {
+    assert.deepEqual(parseSession({ version: 2, ...V2_COLUMNS }), { version: 3, workspaces: [V2_COLUMNS], activeWorkspace: 0 });
+  });
+
+  it('drops empty workspaces; the active one follows', () => {
+    const tab = { tabs: [{ url: 'https://a.example/', title: 'A' }] };
+    const session = parseSession({
+      version: 3,
+      activeWorkspace: 2,
+      workspaces: [{ columns: [tab] }, { columns: [{ tabs: [{ url: 'javascript:x' }] }] }, 'junk', { columns: [tab] }],
+    });
+    assert.equal(session?.workspaces.length, 2);
+    assert.equal(session?.activeWorkspace, 0);
+    assert.equal(parseSession({ version: 3, activeWorkspace: 7, workspaces: [{ columns: [tab] }, { columns: [tab] }] })?.activeWorkspace, 1);
   });
 });
 
 describe('session history', () => {
-  it('reads a version 1 file (no history) as version 2', () => {
-    const v1 = { version: 1, focusedColumn: 0, columns: [{ tabs: [{ url: 'https://a.example/', title: 'A' }], focusedTab: 0, width: 0.5, maximized: false }] };
-    assert.deepEqual(parseSession(v1), { ...v1, version: 2 });
+  it('reads a version 1 file (no history)', () => {
+    const columns = { focusedColumn: 0, columns: [{ tabs: [{ url: 'https://a.example/', title: 'A' }], focusedTab: 0, width: 0.5, maximized: false }] };
+    assert.deepEqual(parseSession({ version: 1, ...columns }), { version: 3, workspaces: [columns], activeWorkspace: 0 });
   });
 
   it('drops unsafe entries but keeps the history around the shown one', () => {
@@ -88,7 +119,7 @@ describe('session history', () => {
         },
       ],
     });
-    assert.deepEqual(session?.columns[0]?.tabs[0]?.history, {
+    assert.deepEqual(session?.workspaces[0]?.columns[0]?.tabs[0]?.history, {
       entries: [
         { url: 'https://a.example/', title: 'A' },
         { url: 'https://b.example/', title: 'B' },
@@ -102,7 +133,7 @@ describe('session history', () => {
       version: 2,
       columns: [{ tabs: [{ url: 'https://a.example/', history: { entries: [{ url: 'https://a.example/' }, { url: 'file:///x' }, { url: 'chrome://settings' }], index: 2 } }] }],
     });
-    assert.equal(session?.columns[0]?.tabs[0]?.history, undefined);
+    assert.equal(session?.workspaces[0]?.columns[0]?.tabs[0]?.history, undefined);
   });
 });
 
@@ -145,7 +176,7 @@ describe('SessionWriter', () => {
       const dir = tempDir();
       const writer = new SessionWriter(dir, 1000);
       let reads = 0;
-      writer.schedule(() => (reads++, { ...SESSION, focusedColumn: 0 }));
+      writer.schedule(() => (reads++, { ...SESSION, activeWorkspace: 0 }));
       writer.schedule(() => (reads++, SESSION));
       mock.timers.tick(999);
       assert.equal(existsSync(path.join(dir, SESSION_FILE)), false);

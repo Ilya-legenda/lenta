@@ -64,6 +64,28 @@ describe('parseBinds', () => {
     assert.deepEqual(binds.map((b) => b.action), ['focus-tab-down', 'focus-tab-up', 'cycle-width', 'close-tab', 'find']);
   });
 
+  it('reads niri\'s numbered workspace actions', () => {
+    const { binds, errors } = bindsOf(`
+      Mod+1 { focus-workspace 1; }
+      Mod+Ctrl+2 { move-column-to-workspace 12; }
+      Mod+U { focus-workspace-down; }
+      Mod+J { focus-window-or-workspace-down; }
+    `);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(binds.map((b) => b.action), ['focus-workspace-1', 'move-column-to-workspace-12', 'focus-workspace-down', 'focus-tab-or-workspace-down']);
+  });
+
+  it('wants a workspace number from 1 to 99', () => {
+    const { binds, errors } = bindsOf(['Mod+1 { focus-workspace; }', 'Mod+2 { focus-workspace 0; }', 'Mod+3 { move-column-to-workspace "chat"; }', 'Mod+4 { focus-workspace 1.5; }'].join('\n'));
+    assert.equal(binds.length, 0);
+    assert.deepEqual(errors, [
+      'binds: "focus-workspace" needs a workspace number from 1 to 99, e.g. focus-workspace 1 for "Mod+1" (line 1)',
+      'binds: "focus-workspace" needs a workspace number from 1 to 99, e.g. focus-workspace 1 for "Mod+2" (line 2)',
+      'binds: "move-column-to-workspace" needs a workspace number from 1 to 99, e.g. move-column-to-workspace 1 for "Mod+3" (line 3)',
+      'binds: "focus-workspace" needs a workspace number from 1 to 99, e.g. focus-workspace 1 for "Mod+4" (line 4)',
+    ]);
+  });
+
   it('reports every problem with its line', () => {
     const { binds, errors } = bindsOf(['Mod+H { focus-column-left; }', 'Mod+L { teleport; }', 'Q { reload; }', 'Mod+E { }', 'mod+h { new-tab; }', 'Mod+T { new-tab; reload; }'].join('\n'));
     assert.equal(binds.length, 1);
@@ -115,6 +137,12 @@ describe('renderBindsKdl', () => {
     assert.match(mac, /^ {4}Primary\+Alt\+I \{ devtools; \}$/m);
     assert.doesNotMatch(mac, /F12/);
     assert.match(renderBindsKdl('linux'), /^ {4}F12 \{ devtools; \}$/m);
+    assert.match(mac, /^ {4}Mod\+3 \{ focus-workspace 3; \}$/m);
+    assert.match(mac, /^ {4}Mod\+Ctrl\+3 \{ move-column-to-workspace 3; \}$/m);
+    assert.match(mac, /^ {4}Mod\+Ctrl\+U \{ move-column-to-workspace-down; \}$/m);
+    // Ctrl+Alt is AltGr on Windows: no Mod+Ctrl+letter/digit outside macOS.
+    assert.doesNotMatch(renderBindsKdl('win32'), /Mod\+Ctrl\+([A-Z0-9]) /);
+    assert.match(renderBindsKdl('win32'), /^ {4}Mod\+Shift\+3 \{ move-column-to-workspace 3; \}$/m);
   });
 });
 
@@ -138,7 +166,10 @@ describe('cheatSheet', () => {
     const rows = cheatSheet(DEFAULT_CONFIG.binds, 'alt', 'darwin');
     assert.deepEqual(rows[0], { keys: '⌥H / ⌥L', does: 'focus column left / right' });
     assert.deepEqual(rows.at(-1), { keys: '⌘F', does: 'find in page' });
-    assert.equal(rows.length, 9);
+    assert.equal(rows.length, 11);
+    assert.deepEqual(rows[7], { keys: '⌥U / ⌥I', does: 'workspace below / above' });
+    assert.deepEqual(rows[8], { keys: '⌃⌥U / ⌃⌥I', does: 'move column to the workspace below / above' });
+    assert.deepEqual(cheatSheet(DEFAULT_CONFIG.binds, 'alt', 'linux')[8], { keys: 'Ctrl+Alt+PgDn / Ctrl+Alt+PgUp', does: 'move column to the workspace below / above' });
     assert.deepEqual(rows.at(-2), { keys: '⌥B', does: 'ad blocker on this site' });
   });
 
