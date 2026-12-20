@@ -2,6 +2,8 @@ import { app, BrowserWindow, crashReporter, ipcMain, Menu, session, type WebCont
 import { mkdirSync, watch } from 'node:fs';
 import path from 'node:path';
 import { IPC } from '../shared/constants.ts';
+import { Adblock } from './adblock.ts';
+import { AdblockSites } from './adblock-sites.ts';
 import type { Config } from './config.ts';
 import { cheatSheet } from './binds.ts';
 import { loadConfig, readConfigFile, reloadErrorMessage } from './config-file.ts';
@@ -131,7 +133,7 @@ function watchFile(file: string, onChange: () => void): void {
 /** The window's strip, once created: permission questions are routed to it. */
 let strip: Strip | undefined;
 
-function createWindow(config: Config, dataDir: string, downloads: Downloads, sites: SitePermissions): BrowserWindow {
+function createWindow(config: Config, dataDir: string, downloads: Downloads, sites: SitePermissions, adblock: Adblock): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -153,7 +155,7 @@ function createWindow(config: Config, dataDir: string, downloads: Downloads, sit
 
   win.webContents.ipc.on(IPC.downloadReveal, (_event, id: number) => downloads.reveal(id));
 
-  const windowStrip = new Strip(win, config, sites);
+  const windowStrip = new Strip(win, config, sites, adblock);
   strip = windowStrip;
   if (DEMO) runDemo(win, windowStrip, config);
   else {
@@ -188,12 +190,14 @@ app.whenReady().then(() => {
   const sitePermissions = new SitePermissions(dataDir);
   installPermissionPolicy(sitePermissions, (contents, origin, keys) => strip?.askPermission(contents, origin, keys) ?? Promise.resolve(false));
   installMenu();
+  // Before the first window, so its tabs are filtered from the first request.
+  const adblock = new Adblock(session.defaultSession, dataDir, new AdblockSites(dataDir), config.adblock);
   const downloads = new Downloads(
     session.defaultSession,
     () => app.getPath('downloads'),
     (info) => BrowserWindow.getAllWindows()[0]?.webContents.send(IPC.download, info),
   );
-  createWindow(config, dataDir, downloads, sitePermissions);
+  createWindow(config, dataDir, downloads, sitePermissions, adblock);
 
   // The new-tab page's preload fills its cheat sheet from the bindings in effect. Only that page
   // (identified by the sending frame's URL) gets an answer.
@@ -211,11 +215,12 @@ app.whenReady().then(() => {
       return;
     }
     config = result.config;
+    adblock.setEnabled(config.adblock);
     strip?.applyConfig(config);
   });
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow(config, dataDir, downloads, sitePermissions);
+    if (BrowserWindow.getAllWindows().length === 0) createWindow(config, dataDir, downloads, sitePermissions, adblock);
   });
 });
 

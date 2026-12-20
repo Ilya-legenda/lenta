@@ -10,6 +10,8 @@ files:
   - dist/**
   - package.json
   - LICENSE
+  # Runtime dependencies are bundled into dist/ by esbuild; their node_modules copies are dead weight.
+  - "!node_modules/**"
 asar: true
 
 mac:

@@ -116,18 +116,19 @@ Mod is configurable: default **Option** on macOS, **Alt** elsewhere.
 | Mod+O | toggle overview |
 | Mod+[ / Mod+] | back / forward |
 | Mod+Shift+R | reload |
+| Mod+B | ad blocker off / on for this site |
 
 URL field: input with no dot and no space → search engine (configurable, default DuckDuckGo).
 
 ## Config (KDL in userData)
 
-`config.kdl` (niri-style KDL v2, parsed with `@bgotink/kdl` — the app's only runtime
-dependency, bundled by esbuild). `config-kdl.ts` maps the document onto the raw object that
+`config.kdl` (niri-style KDL v2, parsed with `@bgotink/kdl`, bundled by esbuild).
+Booleans are KDL v2 keywords: `#true` / `#false` (a bare `true` is a syntax error). `config-kdl.ts` maps the document onto the raw object that
 `config.ts`'s `parseConfig` validates (single source of validation) and renders a commented
 default file; `config-file.ts` finds/creates it. Nodes: `input { mod-key "Alt"|"Ctrl"|"Super" }`
 (Option/Cmd/Win spellings accepted), `layout { gaps N; preset-column-widths { proportion X… };
 default-column-width { proportion X; } }`, `animations { duration-ms N | off }`,
-`search-url "…%s…"`, `tabs { discard-after-minutes N }`. Warnings use KDL paths
+`search-url "…%s…"`, `tabs { discard-after-minutes N }`, `adblock { enabled #true|#false }`. Warnings use KDL paths
 (`layout.gaps: …`); unknown nodes warn with their line; a syntax error warns with line/column
 and uses defaults; an invalid file is never overwritten. A legacy `config.json` (≤ 0.1.1) is
 converted once (→ `config.json.bak`); a broken one is left alone.
@@ -191,14 +192,51 @@ Bookmarks, history UI, extensions, sync, downloads UI, multiple windows, setting
 ## Packaging
 
 `electron-builder.yml`: dmg (arm64 + x64), AppImage + deb, NSIS; output in `release/`
-(git-ignored); only `dist/**`, `package.json` and `LICENSE` go into `app.asar` (no runtime
-dependencies). `npm run dist` builds for the current OS. **Unsigned** (`mac.identity: null`):
+(git-ignored); only `dist/**`, `package.json` and `LICENSE` go into `app.asar` (runtime
+dependencies are bundled by esbuild, so `!node_modules/**` keeps their copies out; the ad
+blocker's preload is copied into `dist/`). `npm run dist` builds for the current OS. **Unsigned** (`mac.identity: null`):
 macOS gets Electron's ad-hoc linker signature, which runs locally but Gatekeeper blocks
 quarantined downloads — README documents `xattr -dr com.apple.quarantine` / Open Anyway.
 Signing + notarization needs an Apple Developer ID (not set up). The icon is `build/icon.svg`,
 rendered to `build/icon.png` by `npm run icon` (Electron offscreen render; capturePage on a
 hidden transparent window fails with UnknownVizError). `npm audit` moderate findings are all
 inside electron-builder's tooling; production deps are clean.
+
+## Ad blocker
+
+`@ghostery/adblocker-electron` (MPL-2.0) supplies the engine only; lenta wires it into the
+default session itself (`main/adblock.ts`) instead of `enableBlockingInSession`, so it can skip
+pages and count blocks. Pieces:
+
+- **`adblock-policy.ts`** (pure): `adblockSite(url)` = registrable domain via `tldts`
+  (`allowPrivateDomains`, so alice.github.io ≠ bob.github.io; localhost/IPs = host; undefined for
+  non-http(s)), `isSignInUrl` (built-in OAuth/SSO host list), `blocksOnPage`.
+- **`adblock-sites.ts`**: sites switched off, `adblock-sites.json` (`{version:1, off:[…]}`),
+  written atomically via `json-file.ts` (shared with `permissions.json`).
+- **`adblock-cache.ts`** (`EngineCache`, pure, deps injected): `<userData>/adblock/engine.bin` +
+  `meta.json` (`fetchedAt`, `lists`). Loaded synchronously at startup (~10 ms); a refresh runs
+  10 s after start and is re-checked hourly, only when stale (> 24 h, or the list set changed);
+  one at a time; a failure keeps the current engine and blocks retries for an hour; a new engine
+  is load-tested before it replaces the cache. Version-mismatched caches (library upgrade) fail
+  to deserialize → treated as missing.
+- **Download + compile**: `net.fetch` (Chromium stack, system proxy) of
+  `adsAndTrackingLists` minus Peter Lowe's list (non-commercial terms), with an `ok` check and a
+  60 s timeout; parsing (~1–2 s CPU) runs in a **utility process** (`adblock-compile.ts` →
+  `dist/adblock-compile.cjs`), never the main process.
+- **Hot path**: `onBeforeRequest` passes main frames, sign-in URLs and requests without a
+  `webContents` (downloads, service workers, our own fetches) straight through; the per-tab
+  "does the blocker apply to this page" verdict is memoized by URL; `engine.match` is ~4 µs.
+  `onHeadersReceived` (CSP filters) judges a main-frame response by its own URL (the tab still
+  shows the old one). Only one listener per webRequest event exists in Electron: anything else
+  needing webRequest must go through `Adblock`.
+- **Cosmetics**: the library's preload (`@ghostery/adblocker-electron-preload`) is copied to
+  `dist/adblock-preload.cjs` and registered with `session.registerPreloadScript` (it runs in every
+  frame, the shell too); its two `ipcMain.handle` channels apply the same page check, using the
+  sender's URL, not the URL the page passes. `build.mjs` rewrites the library's
+  `require.resolve`-based `preload_path.js` to point at that copy (node_modules isn't packaged).
+- **UI**: `ShellState.adblock` (`on`/`off`/`unavailable`, site, count; null on non-web or sign-in
+  pages or when disabled); counts reset on `did-navigate`, pushed at most every 250 ms and only for
+  the focused tab. Shield click / `toggle-adblock-for-site` (Mod+B) toggles the site and reloads.
 
 ## Demo recording (docs/demo.gif)
 
@@ -229,7 +267,8 @@ GIF loops.
 
 - Strict TypeScript (`strict`, `noUncheckedIndexedAccess`).
 - Renderer is sandboxed: `contextIsolation: true`, `nodeIntegration: false`, typed IPC via
-  preload only. Tab views get no preload.
+  preload only. Tab views get `tab-preload.cjs` (permission states) plus the ad blocker's
+  session-wide cosmetic preload.
 - macOS needs an application menu with Edit roles (copy/paste/undo/select-all) or Cmd+C/V
   won't work in web content. On Windows/Linux hide the menu bar so Alt doesn't toggle it.
 - **Discarding** (`main/discard.ts`, `config.discardAfterMinutes`, default 30, 0 = off): a loaded

@@ -18,6 +18,9 @@ keyboard.
 - **Overview.** Zoom out to see the whole strip, pick a tab, and zoom back in on it.
 - **Session restore.** Columns, stacks, widths, URLs, back/forward history and focus are restored on launch. Tabs
   load lazily, when they first scroll into view.
+- **Ad and tracker blocking, built in.** A shield in the top bar counts what was blocked on the
+  page; click it (or `Mod+B`) to turn blocking off for a site. See
+  [Ad and tracker blocking](#ad-and-tracker-blocking).
 
 ## Install
 
@@ -76,6 +79,7 @@ layout.
 | `Mod+/` | Search tabs: overview with a search field |
 | `Mod+[` / `Mod+]` | Back / forward |
 | `Mod+Shift+R` | Reload |
+| `Mod+B` | Turn the ad blocker off / on for this site (reloads the page) |
 
 **Browser keys** use the platform's usual modifier, **Cmd** on macOS and **Ctrl** elsewhere,
 so they never clash with `Mod`:
@@ -155,6 +159,10 @@ search-url "https://duckduckgo.com/?q=%s"
 tabs {
     discard-after-minutes 30
 }
+
+adblock {
+    enabled #true          // #false turns the ad blocker off everywhere
+}
 ```
 
 | Setting | Meaning |
@@ -167,6 +175,7 @@ tabs {
 | `search-url` | Search engine URL; `%s` is replaced by the query |
 | `binds` | Key bindings; see [Keybindings](#keybindings) |
 | `tabs.discard-after-minutes` | Unload tabs hidden this long to save memory; they reload when shown again (0 = never). The focused tab, tabs playing audio and tabs you typed into in the last 30 minutes are never unloaded |
+| `adblock.enabled` | The built-in ad and tracker blocker: `#true` (default) or `#false`. KDL v2 writes booleans with a `#` |
 
 **Changes apply as soon as you save the file**, like in niri: gaps and widths relayout at once
 (columns keep their nearest width), the new `mod-key` works on the next key press. If the saved
@@ -178,8 +187,9 @@ At startup, if a setting is invalid, only that setting falls back to its default
 reported with its line and column, and the defaults are used until it's fixed. An existing
 `config.json` from lenta 0.1.x is converted to `config.kdl` once (kept as `config.json.bak`).
 
-The session (`session.json`) and remembered site permissions (`permissions.json`) are saved next
-to the config.
+The session (`session.json`), remembered site permissions (`permissions.json`), sites the ad
+blocker is off for (`adblock-sites.json`) and the blocker's filter cache (`adblock/`) are saved
+next to the config.
 
 ## Architecture
 
@@ -223,6 +233,30 @@ your mail or phone app. When a site wants more, a bar under the top bar asks you
   When the current site has remembered decisions, an icon appears in the top bar; click it to
   forget them.
 - Denied requests are logged with the site's origin only.
+
+## Ad and tracker blocking
+
+lenta blocks ads and trackers in every tab, popups included, with
+[@ghostery/adblocker](https://github.com/ghostery/adblocker) and these filter lists: EasyList,
+EasyPrivacy and uBlock Origin's filters (ads, privacy, badware, unbreak). It blocks requests and
+hides the empty ad slots they leave behind.
+
+- **The shield** in the top bar shows how many requests were blocked on the current page. Click
+  it, or press `Mod+B`, to turn blocking off for the site (`example.com`, including its
+  subdomains); click again to turn it back on. The page reloads either way, and the choice is
+  remembered in `adblock-sites.json`.
+- **To turn the blocker off everywhere**, set `enabled #false` in the `adblock` section of
+  `config.kdl`. It applies as soon as you save; pages already open keep what they loaded until
+  you reload them.
+- **Never filtered:** lenta's own pages, sign-in pages (Google, Microsoft, Apple, GitHub, Okta,
+  Auth0, …) and requests to them, page loads themselves (so downloads from links aren't touched),
+  and requests not made by a tab.
+- **Updates.** The lists are downloaded from GitHub (raw.githubusercontent.com) and compiled in
+  the background, at most once a day; lenta starts from the cached copy, so a slow or missing
+  network never delays startup. If an update fails, the cached lists stay in use. On the very
+  first launch without network, pages load unfiltered until a download succeeds (retried
+  hourly). Nothing about your browsing is sent anywhere.
+- **YouTube:** video ads are a moving target, and lenta doesn't promise to block them.
 
 ## Crash reports
 

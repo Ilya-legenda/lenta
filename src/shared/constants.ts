@@ -31,6 +31,7 @@ export const IPC = {
   permissionDecision: 'shell:permission-decision',
   noticeAnswer: 'shell:notice-answer',
   sitePermissionsReset: 'shell:site-permissions-reset',
+  adblockToggle: 'shell:adblock-toggle',
   // tab preload → main (sync)
   permissionState: 'tab:permission-state',
   cheatSheet: 'tab:cheat-sheet',

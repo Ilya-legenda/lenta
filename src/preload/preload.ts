@@ -59,6 +59,9 @@ const api: ShellApi = {
   resetSitePermissions(origin) {
     ipcRenderer.send(IPC.sitePermissionsReset, origin);
   },
+  toggleAdblock() {
+    ipcRenderer.send(IPC.adblockToggle);
+  },
   navigate(text) {
     ipcRenderer.send(IPC.navigate, text);
   },

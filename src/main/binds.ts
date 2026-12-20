@@ -36,6 +36,7 @@ const ACTIONS: Record<string, Action> = {
   'zoom-out': 'zoom-out',
   'zoom-reset': 'zoom-reset',
   devtools: 'devtools',
+  'toggle-adblock-for-site': 'toggle-adblock-for-site',
 };
 
 /** The name written into a generated config.kdl: niri's where it exists, so niri users feel at home. */
@@ -64,6 +65,7 @@ const PREFERRED_NAME: Record<Action, string> = {
   'zoom-out': 'zoom-out',
   'zoom-reset': 'zoom-reset',
   devtools: 'devtools',
+  'toggle-adblock-for-site': 'toggle-adblock-for-site',
 };
 
 const MODIFIERS: Record<string, ModToken> = {
@@ -257,6 +259,7 @@ const CHEAT_SHEET: readonly { actions: readonly (readonly [Action, string])[]; t
   { actions: [['cycle-width', 'cycle width'], ['toggle-maximize', 'maximize']], together: 'cycle width / maximize' },
   { actions: [['consume-into-column', 'stack into column'], ['expel-from-column', 'take out of column']], together: 'stack into / out of column' },
   { actions: [['toggle-overview', 'overview'], ['search-tabs', 'search tabs']], together: 'overview / search tabs' },
+  { actions: [['toggle-adblock-for-site', 'ad blocker on this site']], together: 'ad blocker on this site' },
   { actions: [['find', 'find in page']], together: 'find in page' },
 ];
 

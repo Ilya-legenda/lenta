@@ -48,6 +48,43 @@ body {
   border-color: var(--accent);
 }
 
+#adblock {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--field-bg);
+  color: var(--accent);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+#adblock[hidden] {
+  display: none;
+}
+
+#adblock span {
+  color: var(--fg);
+}
+
+#adblock span:empty {
+  display: none;
+}
+
+/* Off for this site, or no filters yet: a struck-through, dimmed shield. */
+#adblock[data-state='off'],
+#adblock[data-state='unavailable'] {
+  color: var(--fg);
+  opacity: 0.45;
+}
+
+#adblock[data-state='off'] svg {
+  background: linear-gradient(to top right, transparent 46%, currentColor 46%, currentColor 54%, transparent 54%);
+}
+
 #site-perms {
   display: flex;
   gap: 2px;

@@ -1,6 +1,6 @@
 // Remembered per-site permission decisions. Node fs only, no Electron imports (unit-tested).
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { isRecord, readJsonFile, writeJsonFile } from './json-file.ts';
 import { isSiteKey, originOf, type Decision, type SiteKey } from './permissions.ts';
 
 export const PERMISSIONS_FILE = 'permissions.json';
@@ -34,13 +34,8 @@ export class SitePermissions {
   /** Without a directory nothing is persisted (tests). */
   constructor(dir?: string) {
     this.#file = dir === undefined ? undefined : path.join(dir, PERMISSIONS_FILE);
-    let raw: unknown;
-    try {
-      raw = this.#file ? JSON.parse(readFileSync(this.#file, 'utf8')) : undefined;
-    } catch {
-      raw = undefined; // missing or corrupt: start with no decisions
-    }
-    this.#sites = parsePermissions(raw);
+    // Missing or corrupt: start with no decisions.
+    this.#sites = parsePermissions(this.#file ? readJsonFile(this.#file) : undefined);
   }
 
   get(origin: string, key: SiteKey): Decision | undefined {
@@ -77,17 +72,6 @@ export class SitePermissions {
   }
 
   #save(): void {
-    if (!this.#file) return;
-    const tmp = `${this.#file}.tmp`;
-    try {
-      writeFileSync(tmp, JSON.stringify(this, null, 2));
-      renameSync(tmp, this.#file);
-    } catch (error) {
-      console.error(`lenta: could not save site permissions: ${String(error)}`);
-    }
+    if (this.#file) writeJsonFile(this.#file, this, 'site permissions');
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

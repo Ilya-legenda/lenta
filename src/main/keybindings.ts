@@ -29,7 +29,8 @@ export type Action =
   | 'zoom-in'
   | 'zoom-out'
   | 'zoom-reset'
-  | 'devtools';
+  | 'devtools'
+  | 'toggle-adblock-for-site';
 
 /** The subset of Electron's `Input` (before-input-event) that matching needs. */
 export interface KeyInput {
@@ -82,6 +83,7 @@ export const BINDINGS: readonly Binding[] = [
   { code: 'BracketLeft', mods: ['mod'], action: 'back' },
   { code: 'BracketRight', mods: ['mod'], action: 'forward' },
   { code: 'KeyR', mods: ['mod', 'shift'], action: 'reload' },
+  { code: 'KeyB', mods: ['mod'], action: 'toggle-adblock-for-site' },
 
   { code: 'KeyF', mods: ['primary'], action: 'find' },
   { code: 'Equal', mods: ['primary'], action: 'zoom-in' },

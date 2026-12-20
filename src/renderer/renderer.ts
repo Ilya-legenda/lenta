@@ -22,7 +22,7 @@ const minimap = document.getElementById('minimap')!;
 const topbar = document.getElementById('topbar')!;
 const zoomBadge = document.getElementById('zoom')!;
 
-let current: ShellState = { url: '', loading: false, site: null, zoom: 1, columns: [] };
+let current: ShellState = { url: '', loading: false, site: null, zoom: 1, adblock: null, columns: [] };
 
 // ---------------------------------------------------------------------------------------------
 // Focus ring
@@ -49,6 +49,7 @@ window.shell.onState((state) => {
   current = state;
   if (!editingUrl()) urlField.value = state.url;
   topbar.classList.toggle('loading', state.loading);
+  renderAdblock(state);
   renderSitePermissions(state);
   zoomBadge.hidden = state.zoom === 1;
   zoomBadge.textContent = `${Math.round(state.zoom * 100)}%`;
@@ -202,6 +203,31 @@ bar.addEventListener('click', (event) => {
   if (shownBar.kind === 'permission') window.shell.decidePermission(shownBar.id, choice as PermissionChoice);
   else window.shell.answerNotice(shownBar.id, choice as NoticeChoice);
 });
+
+// ---------------------------------------------------------------------------------------------
+// Ad blocker shield: requests blocked on this page; click (or Mod+B) to switch it for the site.
+
+const adblockButton = document.getElementById('adblock') as HTMLButtonElement;
+const adblockCount = document.createElement('span');
+adblockButton.innerHTML =
+  '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M8 1.2 2.5 3.3v4.2c0 3.4 2.3 6.1 5.5 7.3 3.2-1.2 5.5-3.9 5.5-7.3V3.3z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+adblockButton.append(adblockCount);
+
+function renderAdblock(state: ShellState): void {
+  const status = state.adblock;
+  adblockButton.hidden = status === null;
+  if (!status) return;
+  adblockButton.dataset['state'] = status.state;
+  adblockCount.textContent = status.state === 'on' && status.blocked > 0 ? String(status.blocked) : '';
+  adblockButton.title =
+    status.state === 'off'
+      ? `Ad blocker is off for ${status.site}. Click to turn it on (reloads the page).`
+      : status.state === 'unavailable'
+        ? `Ad blocker: filter lists not downloaded yet. Click to turn it off for ${status.site}.`
+        : `Ad blocker: ${status.blocked} request${status.blocked === 1 ? '' : 's'} blocked on this page. Click to turn it off for ${status.site} (reloads the page).`;
+}
+
+adblockButton.addEventListener('click', () => window.shell.toggleAdblock());
 
 // ---------------------------------------------------------------------------------------------
 // Site permissions indicator: what's remembered for the focused site; click to forget it all.

@@ -25,6 +25,8 @@ export interface ShellState {
   readonly site: SitePermissionsInfo | null;
   /** Page zoom factor of the focused tab (1 = 100%). */
   readonly zoom: number;
+  /** The ad blocker on the focused tab's page; null where it doesn't apply (or is off in config). */
+  readonly adblock: AdblockStatus | null;
   readonly columns: readonly MinimapColumn[];
 }
 
@@ -65,6 +67,15 @@ export interface DownloadInfo {
   readonly state: 'progressing' | 'completed' | 'cancelled' | 'interrupted';
   /** 0–100, or null when the size is unknown. */
   readonly percent: number | null;
+}
+
+export interface AdblockStatus {
+  /** on = blocking; off = switched off for this site; unavailable = no filter lists downloaded yet. */
+  readonly state: 'on' | 'off' | 'unavailable';
+  /** The site the switch applies to (registrable domain, e.g. example.com). */
+  readonly site: string;
+  /** Requests blocked on the current page. */
+  readonly blocked: number;
 }
 
 export interface SitePermissionsInfo {
@@ -132,6 +143,8 @@ export interface ShellApi {
   answerNotice(id: number, choice: NoticeChoice): void;
   /** Forget every remembered permission decision for a site. */
   resetSitePermissions(origin: string): void;
+  /** The shield in the top bar: switch the ad blocker off / on for the focused tab's site. */
+  toggleAdblock(): void;
   /** Load what the user typed into the focused tab. */
   navigate(text: string): void;
   /** User left the URL field (Escape): give keyboard focus back to the focused tab. */

@@ -138,7 +138,8 @@ describe('cheatSheet', () => {
     const rows = cheatSheet(DEFAULT_CONFIG.binds, 'alt', 'darwin');
     assert.deepEqual(rows[0], { keys: '⌥H / ⌥L', does: 'focus column left / right' });
     assert.deepEqual(rows.at(-1), { keys: '⌘F', does: 'find in page' });
-    assert.equal(rows.length, 8);
+    assert.equal(rows.length, 9);
+    assert.deepEqual(rows.at(-2), { keys: '⌥B', does: 'ad blocker on this site' });
   });
 
   it('follows custom binds and leaves out unbound rows', () => {

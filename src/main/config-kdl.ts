@@ -35,6 +35,7 @@ const KDL_PATHS: Record<string, string> = {
   animationMs: 'animations.duration-ms',
   searchUrl: 'search-url',
   discardAfterMinutes: 'tabs.discard-after-minutes',
+  adblock: 'adblock.enabled',
 };
 
 /** Parses config.kdl text into a validated Config. Never throws; problems become warnings. */
@@ -103,6 +104,12 @@ export function parseConfigKdl(text: string): KdlConfigResult {
           else unknown(child, 'tabs.');
         }
         break;
+      case 'adblock':
+        for (const child of children) {
+          if (child.getName() === 'enabled') raw['adblock'] = first(child);
+          else unknown(child, 'adblock.');
+        }
+        break;
       default:
         unknown(node, '');
     }
@@ -161,6 +168,13 @@ tabs {
     // Unload tabs hidden this long to save memory (0 = never). The focused tab, tabs playing
     // audio and tabs you typed into in the last 30 minutes are never unloaded.
     discard-after-minutes ${config.discardAfterMinutes}
+}
+
+adblock {
+    // Built-in ad and tracker blocker (EasyList, EasyPrivacy and uBlock Origin's filters, updated
+    // daily). #false turns it off everywhere; the shield in the top bar (Mod+B) turns it off for
+    // one site. Sign-in pages and lenta's own pages are never filtered.
+    enabled ${config.adblock ? '#true' : '#false'}
 }
 
 // Key bindings. This list replaces the built-in one: remove a line to unbind a key.

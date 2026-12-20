@@ -4,6 +4,7 @@ import * as layout from '../core/layout/index.ts';
 import type { ColumnSpec, Layout, LayoutState, TabId } from '../core/layout/index.ts';
 import { IPC, PROMPT_BAR_HEIGHT, TOPBAR_HEIGHT } from '../shared/constants.ts';
 import type { Bar, NoticeChoice, OverviewPayload, OverviewTab, PermissionChoice, ScreenRect, ShellState } from '../shared/shell-api.ts';
+import type { Adblock } from './adblock.ts';
 import { Animator } from './animator.ts';
 import { nearestIndex, type Config } from './config.ts';
 import { discardCheckIntervalMs, shouldDiscard } from './discard.ts';
@@ -28,6 +29,8 @@ const CONFIG_ERROR_MS = 8_000;
 const SNAPSHOT_INTERVAL_MS = 10_000;
 /** Opening the overview waits at most this long for fresh captures of on-screen tabs. */
 const OVERVIEW_CAPTURE_BUDGET_MS = 400;
+/** The shield's blocked count is pushed to the top bar at most this often. */
+const ADBLOCK_COUNT_INTERVAL_MS = 250;
 
 /** Actions that are a single pure layout-engine operation. */
 const LAYOUT_ACTIONS: Partial<Record<Action, (state: LayoutState) => LayoutState>> = {
@@ -124,15 +127,26 @@ export class Strip {
   onSessionChange: (() => void) | undefined;
 
   readonly #sites: SitePermissions;
+  readonly #adblock: Adblock;
+  #adblockCountTimer: ReturnType<typeof setTimeout> | undefined;
   /** Ids for bar contents (permission prompts and notices share them). */
   #nextBarId = 1;
   /** What the bar currently shows (also decides the extra top inset). */
   #shownBarId: number | undefined;
 
-  constructor(win: BrowserWindow, config: Config, sites: SitePermissions) {
+  constructor(win: BrowserWindow, config: Config, sites: SitePermissions, adblock: Adblock) {
     this.#win = win;
     this.#config = config;
     this.#sites = sites;
+    this.#adblock = adblock;
+    // Blocked requests arrive in bursts while a page loads: update the shield at a steady pace.
+    adblock.onBlocked = (contents) => {
+      if (contents !== this.#focusedContents() || this.#adblockCountTimer !== undefined) return;
+      this.#adblockCountTimer = setTimeout(() => {
+        this.#adblockCountTimer = undefined;
+        this.#pushShellState();
+      }, ADBLOCK_COUNT_INTERVAL_MS);
+    };
     this.#state = layout.createLayout(this.#layoutOptions());
     this.#layout = layout.computeLayout(this.#state, 0, 0, 0);
     this.#animator = new Animator({
@@ -157,6 +171,7 @@ export class Strip {
       this.#sites.forget(origin);
       this.#pushShellState();
     });
+    shell.ipc.on(IPC.adblockToggle, () => this.dispatch('toggle-adblock-for-site'));
     shell.ipc.on(IPC.find, (_event, text: string, forward: boolean, newSearch: boolean) => this.#find(text, forward, newSearch));
     shell.ipc.on(IPC.findStop, () => {
       this.#stopFind();
@@ -286,6 +301,7 @@ export class Strip {
       const tab = this.#currentTab(id, contents);
       if (tab && url !== CRASHED_URL) tab.crashedUrl = undefined;
       // ...and a new page can't inherit the previous page's pending permission questions.
+      this.#adblock.pageChanged(contents);
       if (tab) {
         this.#cancelPrompts(tab);
         this.#updateNotice(tab, url);
@@ -322,7 +338,9 @@ export class Strip {
     });
     // Covers contents closed by the page itself (window.close()) or crashing for good. Ignored
     // when the tab has moved on to new contents (discarded and replaced).
+    const contentsId = contents.id;
     contents.on('destroyed', () => {
+      this.#adblock.forget(contentsId);
       if (this.#currentTab(id, contents)) this.#removeTab(id);
     });
     this.attachKeybindings(contents);
@@ -488,6 +506,13 @@ export class Strip {
         return true;
       case 'forward':
         if (contents?.navigationHistory.canGoForward()) contents.navigationHistory.goForward();
+        return true;
+      case 'toggle-adblock-for-site':
+        // Reloads so the page is filtered (or not) from the start, as the shield now says.
+        if (contents && this.#adblock.toggleSite(contents)) {
+          contents.reload();
+          this.#pushShellState();
+        }
         return true;
       case 'reload': {
         const id = layout.focusedTabId(this.#state);
@@ -750,6 +775,7 @@ export class Strip {
     }
     if (previous.discardAfterMinutes !== config.discardAfterMinutes) this.#startDiscardTimer();
     this.#relayout(false);
+    this.#pushShellState(); // e.g. the shield, if the ad blocker was switched in config
   }
 
   /** A reload failed: say why for a few seconds; the current config stays as it is. */
@@ -937,6 +963,7 @@ export class Strip {
       loading: contents?.isLoading() ?? false,
       zoom: contents ? Math.round(contents.getZoomFactor() * 100) / 100 : 1,
       site: this.#siteInfo(tab),
+      adblock: contents ? this.#adblock.status(contents) : null,
       columns: this.#state.columns.map((column, index) => ({
         tabs: column.tabs.length,
         focusedTab: column.focusedTab,
@@ -969,6 +996,7 @@ export class Strip {
     this.#animator.dispose();
     clearInterval(this.#snapshotTimer);
     clearInterval(this.#discardTimer);
+    clearTimeout(this.#adblockCountTimer);
     // WebContentsView contents are not destroyed with the window. Clear first so the
     // resulting 'destroyed' events are no-ops.
     const tabs = [...this.#tabs.values()];

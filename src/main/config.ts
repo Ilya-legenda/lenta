@@ -17,6 +17,8 @@ export interface Config {
   readonly discardAfterMinutes: number;
   /** Key bindings; config.kdl's `binds` replaces the built-in ones entirely, like niri. */
   readonly binds: readonly Binding[];
+  /** The built-in ad and tracker blocker; sites can still be switched off one by one. */
+  readonly adblock: boolean;
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -28,6 +30,7 @@ export const DEFAULT_CONFIG: Config = {
   animationMs: 200,
   discardAfterMinutes: 30,
   binds: BINDINGS,
+  adblock: true,
 };
 
 export interface ConfigResult {
@@ -62,6 +65,12 @@ export function parseConfig(raw: unknown): ConfigResult {
     else invalid('discardAfterMinutes', 'a number of minutes in [0, 1440] (0 = never)');
   }
 
+  let adblock = DEFAULT_CONFIG.adblock;
+  if (raw['adblock'] !== undefined) {
+    if (typeof raw['adblock'] === 'boolean') adblock = raw['adblock'];
+    else invalid('adblock', '#true or #false');
+  }
+
   let searchUrl = DEFAULT_CONFIG.searchUrl;
   if (raw['searchUrl'] !== undefined) {
     const value = raw['searchUrl'];
@@ -84,7 +93,7 @@ export function parseConfig(raw: unknown): ConfigResult {
     else invalid('defaultWidth', 'a fraction in (0, 1] like "1/2" or 0.5');
   }
 
-  return { config: { mod, gap, widthPresets, defaultWidthIndex, searchUrl, animationMs, discardAfterMinutes, binds: DEFAULT_CONFIG.binds }, warnings };
+  return { config: { mod, gap, widthPresets, defaultWidthIndex, searchUrl, animationMs, discardAfterMinutes, binds: DEFAULT_CONFIG.binds, adblock }, warnings };
 }
 
 /** Accepts 0.5, "0.5" or "1/2"; returns a fraction in (0, 1] or undefined. */

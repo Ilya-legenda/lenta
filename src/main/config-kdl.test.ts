@@ -25,6 +25,7 @@ describe('parseConfigKdl', () => {
       animations { duration-ms 150; }
       search-url "https://www.google.com/search?q=%s"
       tabs { discard-after-minutes 10; }
+      adblock { enabled #false; }
     `);
     assert.deepEqual(warnings, []);
     assert.deepEqual(config, {
@@ -36,7 +37,17 @@ describe('parseConfigKdl', () => {
       animationMs: 150,
       discardAfterMinutes: 10,
       binds: DEFAULT_CONFIG.binds,
+      adblock: false,
     });
+  });
+
+  it('turns the ad blocker on by default and rejects anything but a boolean', () => {
+    assert.equal(parseConfigKdl('').config.adblock, true);
+    assert.equal(parseConfigKdl('adblock { enabled #true; }').config.adblock, true);
+    const { config, errors } = parseConfigKdl('adblock { enabled "no"; }');
+    assert.equal(config.adblock, true);
+    assert.deepEqual(errors, ['adblock.enabled: expected #true or #false, got "no"; using default']);
+    assert.match(parseConfigKdl('adblock { enabled true; }').errors[0] ?? '', /add a leading #/);
   });
 
   it('accepts Option/Cmd spellings of the modifier and `animations { off }`', () => {
@@ -97,10 +108,11 @@ describe('renderConfigKdl', () => {
   });
 
   it('round-trips custom values, including animations off and Super', () => {
-    const custom = { ...DEFAULT_CONFIG, mod: 'meta' as const, gap: 0, animationMs: 0, widthPresets: [0.5, 1], defaultWidthIndex: 1, searchUrl: 'https://example.com/?q=%s&x="y"' };
+    const custom = { ...DEFAULT_CONFIG, mod: 'meta' as const, gap: 0, animationMs: 0, widthPresets: [0.5, 1], defaultWidthIndex: 1, searchUrl: 'https://example.com/?q=%s&x="y"', adblock: false };
     const text = renderConfigKdl(custom, 'linux');
     assert.match(text, /mod-key "Super"/);
     assert.match(text, /^\s+off$/m);
+    assert.match(text, /^\s+enabled #false$/m);
     assert.deepEqual(parseConfigKdl(text), { config: { ...custom, binds: writtenDefaults('linux') }, warnings: [], errors: [] });
   });
 });

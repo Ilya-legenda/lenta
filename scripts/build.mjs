@@ -15,8 +15,25 @@ const common = {
   logLevel: 'info',
 };
 
+// @ghostery/adblocker-electron finds its cosmetic-filtering preload with require.resolve, which
+// can't work from a bundle (node_modules isn't packaged). Point it at the copy in dist/ instead.
+const adblockPreloadPath = {
+  name: 'adblock-preload-path',
+  setup(build) {
+    build.onResolve({ filter: /^\.\/preload_path\.js$/ }, (args) =>
+      args.importer.includes('@ghostery/adblocker-electron/') ? { path: 'adblock-preload-path', namespace: 'lenta' } : undefined,
+    );
+    build.onLoad({ filter: /.*/, namespace: 'lenta' }, () => ({
+      contents: "exports.PRELOAD_PATH = require('node:path').join(__dirname, 'adblock-preload.cjs');",
+      loader: 'js',
+    }));
+  },
+};
+
 const builds = [
-  { ...common, platform: 'node', format: 'cjs', external: ['electron'], entryPoints: ['src/main/main.ts'], outfile: `${outdir}/main.cjs` },
+  { ...common, platform: 'node', format: 'cjs', external: ['electron'], plugins: [adblockPreloadPath], entryPoints: ['src/main/main.ts'], outfile: `${outdir}/main.cjs` },
+  // Compiles the ad blocker's filter lists in a utility process (see src/main/adblock.ts).
+  { ...common, platform: 'node', format: 'cjs', external: ['electron'], entryPoints: ['src/main/adblock-compile.ts'], outfile: `${outdir}/adblock-compile.cjs` },
   // Sandboxed preloads must be a single CommonJS file.
   { ...common, platform: 'node', format: 'cjs', external: ['electron'], entryPoints: ['src/preload/preload.ts'], outfile: `${outdir}/preload.cjs` },
   { ...common, platform: 'node', format: 'cjs', external: ['electron'], entryPoints: ['src/preload/tab-preload.ts'], outfile: `${outdir}/tab-preload.cjs` },
@@ -25,6 +42,8 @@ const builds = [
 
 async function copyStatic() {
   await Promise.all(staticFiles.map(([from, to]) => copyFile(from, to)));
+  // The ad blocker's cosmetic-filtering preload, used as is (MPL-2.0, like the rest of it).
+  await copyFile('node_modules/@ghostery/adblocker-electron-preload/dist/index.cjs', `${outdir}/adblock-preload.cjs`);
 }
 
 await rm(outdir, { recursive: true, force: true });
@@ -69,7 +88,7 @@ if (!dev) {
     },
   };
 
-  const contexts = await Promise.all(builds.map((options) => esbuild.context({ ...options, plugins: [restartPlugin] })));
+  const contexts = await Promise.all(builds.map((options) => esbuild.context({ ...options, plugins: [...(options.plugins ?? []), restartPlugin] })));
   await Promise.all(contexts.map((ctx) => ctx.watch()));
 
   for (const [from] of staticFiles) {
