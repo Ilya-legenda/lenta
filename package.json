@@ -1,7 +1,7 @@
 {
   "name": "lenta",
   "productName": "lenta",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "A scrollable-tiling web browser inspired by niri: tabs are columns on an infinite horizontal strip.",
   "license": "GPL-3.0-or-later",
   "author": {
