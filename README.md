@@ -140,9 +140,11 @@ those keys. Keys you already use for something else are never offered.
 **Address bar:** `Enter` loads, `Escape` returns to the page. Text without a dot, or with a
 space, goes to the search engine. `localhost:3000` is treated as an address.
 
-**Overview:** arrow keys or `h` `j` `k` `l` move the selection; `/` starts a search (or open it
-with `Mod+/`): tabs whose title or address don't match fade out, arrows and `Tab` step through
-the matches, `Escape` clears the search. `Enter`, a click or `Mod+O` zooms
+**Overview:** every workspace, stacked like in niri. Arrow keys or `h` `j` `k` `l` move the
+selection (`j` / `k` go on to the next workspace at the end of a column; `Page Down` / `Page Up`
+jump a workspace); `/` starts a search across all workspaces (or open it with `Mod+/`): tabs
+whose title or address don't match fade out, arrows and `Tab` step through the matches,
+`Escape` clears the search. `Enter`, a click or `Mod+O` zooms
 in on the selected tab. `Escape` returns to the tab you started from.
 
 ## Configuration

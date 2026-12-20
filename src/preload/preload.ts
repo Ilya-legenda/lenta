@@ -32,8 +32,8 @@ const api: ShellApi = {
   onOverviewSearch(listener) {
     ipcRenderer.on(IPC.overviewSearch, () => listener());
   },
-  overviewPick(tabId) {
-    ipcRenderer.send(IPC.overviewPick, tabId);
+  overviewPick(workspaceId, tabId) {
+    ipcRenderer.send(IPC.overviewPick, workspaceId, tabId);
   },
   onFindOpen(listener) {
     ipcRenderer.on(IPC.findOpen, () => listener());

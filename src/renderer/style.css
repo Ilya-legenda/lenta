@@ -415,6 +415,26 @@ body {
   outline-offset: calc(3px / var(--ov-scale, 1));
 }
 
+.ov-empty {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border: calc(1px / var(--ov-scale, 1)) dashed var(--muted);
+  border-radius: calc(4px / var(--ov-scale, 1));
+  color: var(--muted);
+  font-size: calc(13px / var(--ov-scale, 1));
+  cursor: pointer;
+}
+
+.ov-empty.selected {
+  outline: calc(3px / var(--ov-scale, 1)) solid var(--accent);
+  outline-offset: calc(3px / var(--ov-scale, 1));
+}
+
+.ov-empty.dim {
+  opacity: 0.3;
+}
+
 .ov-placeholder {
   display: grid;
   place-items: center;
@@ -425,6 +445,7 @@ body {
 
 .ov-search {
   position: absolute;
+  z-index: 1;
   top: 14px;
   left: 50%;
   transform: translateX(-50%);
@@ -452,6 +473,9 @@ body {
   left: 0;
   right: 0;
   bottom: 0;
+  /* Workspaces below the selected one scroll under it. */
+  z-index: 1;
+  background: var(--bg);
   display: flex;
   justify-content: center;
   gap: 12px;

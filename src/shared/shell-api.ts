@@ -1,4 +1,4 @@
-import type { LayoutState, TabId } from '../core/layout/index.ts';
+import type { TabId, WorkspaceId, WorkspacesState } from '../core/layout/index.ts';
 
 /** A rectangle in window content coordinates (CSS pixels of the shell page). */
 export interface ScreenRect {
@@ -43,12 +43,13 @@ export interface OverviewTab {
 
 /** Everything the shell needs to draw the overview and run selection with the same engine. */
 export interface OverviewPayload {
-  readonly state: LayoutState;
-  /** Tab area (below the top bar) the layout was computed for. */
+  /** Every workspace; the overview stacks them like niri's and starts on the active one. */
+  readonly workspaces: WorkspacesState;
+  /** Tab area (below the top bar) the layouts are computed for. */
   readonly viewportW: number;
   readonly viewportH: number;
   readonly gap: number;
-  /** Current on-screen offset (may be mid-animation), the zoom-out starting point. */
+  /** The active workspace's current offset (may be mid-animation), the zoom-out starting point. */
   readonly viewOffset: number;
   readonly animationMs: number;
   readonly tabs: Readonly<Record<TabId, OverviewTab>>;
@@ -166,8 +167,11 @@ export interface ShellApi {
   onOverviewClose(listener: () => void): void;
   /** Mod+/ while the overview is already open: focus its search field. */
   onOverviewSearch(listener: () => void): void;
-  /** The overview finished zooming back in on `tabId`: focus it and show live views again. */
-  overviewPick(tabId: TabId): void;
+  /**
+   * The overview finished zooming back in on a tab (or an empty workspace, `tabId` null): switch
+   * to its workspace, focus it and show live views again.
+   */
+  overviewPick(workspaceId: WorkspaceId, tabId: TabId | null): void;
   /** Main asks the find bar to open and take focus (Cmd/Ctrl+F). */
   onFindOpen(listener: () => void): void;
   /** Main closed find (e.g. focus moved to another tab). */

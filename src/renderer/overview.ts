@@ -1,17 +1,28 @@
 import * as layout from '../core/layout/index.ts';
-import type { Layout, LayoutState, TabId, TabRect } from '../core/layout/index.ts';
+import type { Layout, TabId, TabRect, WorkspaceId, WorkspacesState } from '../core/layout/index.ts';
 import type { OverviewPayload } from '../shared/shell-api.ts';
 import { matchesQuery } from './tab-search.ts';
 
 const PADDING = 32;
 const MIN_SCALE = 0.1;
 const MAX_SCALE = 0.5;
+/** Space between workspaces, in unscaled px (like niri's overview, they read as separate rows). */
+const ROW_GAP = 96;
 /** Same curve as the main-process animator (easeOutCubic). */
 const EASING = 'cubic-bezier(0.215, 0.61, 0.355, 1)';
 
+/** One workspace as drawn: its own strip, at `y` in the overview's coordinates. */
+interface Row {
+  readonly id: WorkspaceId;
+  readonly y: number;
+  readonly layout: Layout;
+}
+
 /**
- * Zoomed-out view of the whole strip, drawn from snapshots only. Selection runs on a copy of the
- * layout state using the same engine as main, so arrows move exactly like Mod+H/J/K/L would.
+ * Zoomed-out view of every workspace, stacked top to bottom like niri's overview, drawn from
+ * snapshots only. Selection runs on a copy of the workspaces using the same engine as main, so
+ * the keys move exactly like Mod+H/J/K/L would (J/K going on to the next workspace at a column's
+ * end).
  */
 export class Overview {
   readonly #root: HTMLElement;
@@ -19,11 +30,13 @@ export class Overview {
   readonly #title: HTMLElement;
   readonly #url: HTMLElement;
   readonly #search: HTMLInputElement;
-  readonly #onPick: (id: TabId) => void;
+  readonly #onPick: (workspaceId: WorkspaceId, tabId: TabId | null) => void;
   readonly #tiles = new Map<TabId, HTMLElement>();
+  /** The placeholder of each empty workspace (the trailing one, or an emptied active one). */
+  readonly #empties = new Map<WorkspaceId, HTMLElement>();
   #payload: OverviewPayload | undefined;
-  #layout: Layout | undefined;
-  #selection: LayoutState | undefined;
+  #rows: Row[] = [];
+  #selection: WorkspacesState | undefined;
   #scale = 1;
   #tx = 0;
   #ty = 0;
@@ -31,7 +44,7 @@ export class Overview {
   /** Search query; tiles that don't match are dimmed and skipped by the arrows. */
   #query = '';
 
-  constructor(root: HTMLElement, onPick: (id: TabId) => void) {
+  constructor(root: HTMLElement, onPick: (workspaceId: WorkspaceId, tabId: TabId | null) => void) {
     this.#root = root;
     this.#strip = root.querySelector<HTMLElement>('.ov-strip')!;
     this.#title = root.querySelector<HTMLElement>('.ov-title')!;
@@ -50,17 +63,22 @@ export class Overview {
 
   open(payload: OverviewPayload): void {
     this.#payload = payload;
-    this.#selection = payload.state;
+    this.#selection = payload.workspaces;
     this.#closing = false;
-    this.#layout = layout.computeLayout(payload.state, payload.viewportW, payload.viewportH, payload.gap);
-    this.#renderTiles(payload, this.#layout);
+    const rowH = payload.viewportH + ROW_GAP;
+    this.#rows = payload.workspaces.workspaces.map((ws, index) => ({
+      id: ws.id,
+      y: index * rowH,
+      layout: layout.computeLayout(ws.layout, payload.viewportW, payload.viewportH, payload.gap),
+    }));
+    this.#render(payload);
 
     // Start exactly where the live views were, then zoom out.
-    this.#setTransform(-payload.viewOffset, 0, 1, false);
+    this.#setTransform(-payload.viewOffset, -this.#rowY(activeId(payload.workspaces)), 1, false);
     this.#root.hidden = false;
     this.#strip.getBoundingClientRect(); // commit the start transform before transitioning
     this.#fit(true, true);
-    this.#select(payload.state);
+    this.#select(payload.workspaces);
     this.#query = '';
     this.#search.value = '';
     this.#search.hidden = true;
@@ -75,23 +93,26 @@ export class Overview {
     this.#search.select();
   }
 
-  /** Zooms back in on the selection (or the originally focused tab if `cancel`), then picks it. */
+  /** Zooms back in on the selection (or where it started if `cancel`), then picks it. */
   close(cancel = false): void {
     const payload = this.#payload;
     if (!payload || this.#closing) return;
     this.#closing = true;
     this.#search.blur();
     this.#search.hidden = true;
-    const target = cancel ? payload.state : this.#selection!;
-    const id = layout.focusedTabId(target);
-    const { scrollOffset } = layout.computeLayout(target, payload.viewportW, payload.viewportH, payload.gap);
-    this.#setTransform(-scrollOffset, 0, 1, true);
+    const target = cancel ? payload.workspaces : this.#selection!;
+    const workspaceId = activeId(target);
+    const id = layout.focusedTabId(layout.activeLayout(target)) ?? null;
+    const { scrollOffset } = layout.computeLayout(layout.activeLayout(target), payload.viewportW, payload.viewportH, payload.gap);
+    this.#setTransform(-scrollOffset, -this.#rowY(workspaceId), 1, true);
     setTimeout(() => {
       this.#root.hidden = true;
       this.#strip.replaceChildren();
       this.#tiles.clear();
-      this.#payload = this.#layout = this.#selection = undefined;
-      if (id !== undefined) this.#onPick(id);
+      this.#empties.clear();
+      this.#payload = this.#selection = undefined;
+      this.#rows = [];
+      this.#onPick(workspaceId, id);
     }, payload.animationMs + 20);
   }
 
@@ -104,15 +125,18 @@ export class Overview {
       this.startSearch();
       return true;
     }
-    const moves: Record<string, (state: LayoutState) => LayoutState> = {
-      ArrowLeft: layout.focusLeft,
-      KeyH: layout.focusLeft,
-      ArrowRight: layout.focusRight,
-      KeyL: layout.focusRight,
-      ArrowUp: layout.focusUp,
-      KeyK: layout.focusUp,
-      ArrowDown: layout.focusDown,
-      KeyJ: layout.focusDown,
+    const strip = (op: (state: layout.LayoutState) => layout.LayoutState) => (state: WorkspacesState) => layout.updateActive(state, op);
+    const moves: Record<string, (state: WorkspacesState) => WorkspacesState> = {
+      ArrowLeft: strip(layout.focusLeft),
+      KeyH: strip(layout.focusLeft),
+      ArrowRight: strip(layout.focusRight),
+      KeyL: strip(layout.focusRight),
+      ArrowUp: layout.focusTabOrWorkspaceUp,
+      KeyK: layout.focusTabOrWorkspaceUp,
+      ArrowDown: layout.focusTabOrWorkspaceDown,
+      KeyJ: layout.focusTabOrWorkspaceDown,
+      PageUp: layout.focusWorkspaceUp,
+      PageDown: layout.focusWorkspaceDown,
     };
     const move = moves[event.code];
     if (move) {
@@ -143,8 +167,7 @@ export class Overview {
       return true;
     }
     if (event.key === 'Enter') {
-      const id = this.#selection && layout.focusedTabId(this.#selection);
-      if (id !== undefined && this.#matches().includes(id)) this.close();
+      if (this.#matches().includes(this.#selectedTab() ?? '')) this.close();
       return true;
     }
     if (event.key === 'Escape') {
@@ -159,12 +182,16 @@ export class Overview {
     return false;
   }
 
-  /** Tabs matching the query, in strip order (column by column, top to bottom). */
+  #selectedTab(): TabId | undefined {
+    return this.#selection && layout.focusedTabId(layout.activeLayout(this.#selection));
+  }
+
+  /** Tabs matching the query, in order: workspace by workspace, column by column, top to bottom. */
   #matches(): TabId[] {
     const payload = this.#payload;
-    if (!payload || !this.#layout) return [];
-    return this.#layout.tabs
-      .map((rect) => rect.tabId)
+    if (!payload) return [];
+    return this.#rows
+      .flatMap((row) => row.layout.tabs.map((rect) => rect.tabId))
       .filter((id) => matchesQuery(this.#query, payload.tabs[id]?.title ?? '', payload.tabs[id]?.url ?? ''));
   }
 
@@ -172,10 +199,12 @@ export class Overview {
     this.#query = query;
     const matches = this.#matches();
     const matching = new Set(matches);
-    for (const [id, tile] of this.#tiles) tile.classList.toggle('dim', query.trim() !== '' && !matching.has(id));
-    const selected = this.#selection && layout.focusedTabId(this.#selection);
+    const searching = query.trim() !== '';
+    for (const [id, tile] of this.#tiles) tile.classList.toggle('dim', searching && !matching.has(id));
+    for (const empty of this.#empties.values()) empty.classList.toggle('dim', searching);
+    const selected = this.#selectedTab();
     if (this.#selection && matches.length > 0 && (selected === undefined || !matching.has(selected))) {
-      this.#select(layout.focusTab(this.#selection, matches[0]!));
+      this.#select(layout.focusTabAnywhere(this.#selection, matches[0]!));
     }
   }
 
@@ -183,97 +212,152 @@ export class Overview {
   #step(direction: 1 | -1): void {
     const matches = this.#matches();
     if (!this.#selection || matches.length === 0) return;
-    const current = matches.indexOf(layout.focusedTabId(this.#selection) ?? '');
+    const current = matches.indexOf(this.#selectedTab() ?? '');
     const next = current === -1 ? (direction > 0 ? 0 : matches.length - 1) : (current + direction + matches.length) % matches.length;
-    this.#select(layout.focusTab(this.#selection, matches[next]!));
+    this.#select(layout.focusTabAnywhere(this.#selection, matches[next]!));
   }
 
-  #renderTiles(payload: OverviewPayload, computed: Layout): void {
+  #render(payload: OverviewPayload): void {
     this.#tiles.clear();
-    this.#strip.replaceChildren(
-      ...computed.tabs.map((rect) => {
-        const tile = document.createElement('div');
-        tile.className = 'ov-tile';
-        Object.assign(tile.style, {
-          left: `${rect.x}px`,
-          top: `${rect.y}px`,
-          width: `${rect.width}px`,
-          height: `${rect.height}px`,
+    this.#empties.clear();
+    const children: HTMLElement[] = [];
+    for (const row of this.#rows) {
+      if (row.layout.tabs.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'ov-empty';
+        Object.assign(empty.style, {
+          left: `${payload.gap}px`,
+          top: `${row.y + payload.gap}px`,
+          width: `${payload.viewportW - 2 * payload.gap}px`,
+          height: `${payload.viewportH - 2 * payload.gap}px`,
         });
-        const info = payload.tabs[rect.tabId];
-        if (info?.snapshot) {
-          const img = document.createElement('img');
-          img.src = info.snapshot;
-          img.alt = '';
-          img.draggable = false;
-          tile.append(img);
-        } else {
-          const placeholder = document.createElement('div');
-          placeholder.className = 'ov-placeholder';
-          placeholder.textContent = hostOf(info?.url ?? '') || info?.title || 'New tab';
-          tile.append(placeholder);
-        }
-        tile.addEventListener('click', () => {
-          if (!this.#selection || this.#closing) return;
-          this.#select(layout.focusTab(this.#selection, rect.tabId));
-          this.close();
-        });
-        this.#tiles.set(rect.tabId, tile);
-        return tile;
-      }),
-    );
+        empty.textContent = 'Empty workspace';
+        empty.addEventListener('click', () => this.#pick((state) => focusWorkspaceById(state, row.id)));
+        this.#empties.set(row.id, empty);
+        children.push(empty);
+        continue;
+      }
+      for (const rect of row.layout.tabs) children.push(this.#renderTile(payload, row, rect));
+    }
+    this.#strip.replaceChildren(...children);
   }
 
-  #select(state: LayoutState): void {
+  #renderTile(payload: OverviewPayload, row: Row, rect: TabRect): HTMLElement {
+    const tile = document.createElement('div');
+    tile.className = 'ov-tile';
+    Object.assign(tile.style, {
+      left: `${rect.x}px`,
+      top: `${row.y + rect.y}px`,
+      width: `${rect.width}px`,
+      height: `${rect.height}px`,
+    });
+    const info = payload.tabs[rect.tabId];
+    if (info?.snapshot) {
+      const img = document.createElement('img');
+      img.src = info.snapshot;
+      img.alt = '';
+      img.draggable = false;
+      tile.append(img);
+    } else {
+      const placeholder = document.createElement('div');
+      placeholder.className = 'ov-placeholder';
+      placeholder.textContent = hostOf(info?.url ?? '') || info?.title || 'New tab';
+      tile.append(placeholder);
+    }
+    tile.addEventListener('click', () => this.#pick((state) => layout.focusTabAnywhere(state, rect.tabId)));
+    this.#tiles.set(rect.tabId, tile);
+    return tile;
+  }
+
+  /** A click: select, then zoom in on it. */
+  #pick(op: (state: WorkspacesState) => WorkspacesState): void {
+    if (!this.#selection || this.#closing) return;
+    this.#select(op(this.#selection));
+    this.close();
+  }
+
+  #select(state: WorkspacesState): void {
     this.#selection = state;
-    const id = layout.focusedTabId(state);
+    const id = layout.focusedTabId(layout.activeLayout(state));
+    const workspace = activeId(state);
     for (const [tabId, tile] of this.#tiles) tile.classList.toggle('selected', tabId === id);
+    for (const [wsId, empty] of this.#empties) empty.classList.toggle('selected', id === undefined && wsId === workspace);
     const info = id === undefined ? undefined : this.#payload?.tabs[id];
-    this.#title.textContent = info?.title || 'New tab';
+    this.#title.textContent = id === undefined ? 'Empty workspace' : info?.title || 'New tab';
     this.#url.textContent = info?.url ?? '';
     this.#revealSelected(true);
   }
 
+  #rowY(id: WorkspaceId): number {
+    return this.#rows.find((row) => row.id === id)?.y ?? 0;
+  }
+
+  /** Width of the widest workspace strip; height of the whole stack. */
+  #contentSize(): { width: number; height: number } {
+    const payload = this.#payload!;
+    const width = Math.max(1, ...this.#rows.map((row) => row.layout.stripWidth));
+    const height = this.#rows.length * (payload.viewportH + ROW_GAP) - ROW_GAP;
+    return { width, height };
+  }
+
   /**
-   * Scales the strip to fit (clamped), centers it vertically, and horizontally either centers it
-   * or, if still too wide, pans so the current viewport region is in the middle.
+   * Scales so the widest strip and one workspace fit (clamped), then either centers the stack or,
+   * if it's still too big, pans so the region the live views showed is in the middle.
    */
   #fit(animate: boolean, fromViewport = false): void {
     const payload = this.#payload!;
-    const computed = this.#layout!;
-    const areaW = this.#root.clientWidth;
-    const areaH = this.#root.clientHeight - labelHeight(this.#root);
-    const stripW = Math.max(computed.stripWidth, 1);
-    const scale = clamp(Math.min((areaW - 2 * PADDING) / stripW, (areaH - 2 * PADDING) / payload.viewportH), MIN_SCALE, MAX_SCALE);
+    const { areaW, areaH } = this.#area();
+    const { width } = this.#contentSize();
+    const scale = clamp(Math.min((areaW - 2 * PADDING) / width, (areaH - 2 * PADDING) / payload.viewportH), MIN_SCALE, MAX_SCALE);
 
     this.#scale = scale;
-    this.#ty = (areaH - payload.viewportH * scale) / 2;
-    if (fromViewport) this.#tx = areaW / 2 - (payload.viewOffset + payload.viewportW / 2) * scale;
-    this.#tx = this.#clampPan(this.#tx);
+    if (fromViewport) {
+      this.#tx = areaW / 2 - (payload.viewOffset + payload.viewportW / 2) * scale;
+      this.#ty = areaH / 2 - (this.#rowY(activeId(payload.workspaces)) + payload.viewportH / 2) * scale;
+    }
+    this.#tx = this.#clampPan(this.#tx, 'x');
+    this.#ty = this.#clampPan(this.#ty, 'y');
     this.#revealSelected(animate);
   }
 
-  /** Pans as little as possible to keep the selected tile inside the padded area. */
+  /** Pans as little as possible to keep the selected tile (or empty workspace) inside the padded area. */
   #revealSelected(animate: boolean): void {
-    const id = this.#selection && layout.focusedTabId(this.#selection);
-    const rect: TabRect | undefined = this.#layout?.tabs.find((r) => r.tabId === id);
-    if (rect) {
-      const areaW = this.#root.clientWidth;
-      const left = rect.x * this.#scale + this.#tx;
-      const right = (rect.x + rect.width) * this.#scale + this.#tx;
+    const selection = this.#selection;
+    const payload = this.#payload;
+    if (selection && payload) {
+      const { areaW, areaH } = this.#area();
+      const rowY = this.#rowY(activeId(selection));
+      const id = layout.focusedTabId(layout.activeLayout(selection));
+      const rect = this.#rows.find((row) => row.id === activeId(selection))?.layout.tabs.find((r) => r.tabId === id);
+      const box = rect
+        ? { x: rect.x, y: rowY + rect.y, width: rect.width, height: rect.height }
+        : { x: payload.gap, y: rowY + payload.gap, width: payload.viewportW - 2 * payload.gap, height: payload.viewportH - 2 * payload.gap };
+      const left = box.x * this.#scale + this.#tx;
+      const right = (box.x + box.width) * this.#scale + this.#tx;
       if (left < PADDING) this.#tx += PADDING - left;
       else if (right > areaW - PADDING) this.#tx -= right - (areaW - PADDING);
-      this.#tx = this.#clampPan(this.#tx);
+      const top = box.y * this.#scale + this.#ty;
+      const bottom = (box.y + box.height) * this.#scale + this.#ty;
+      if (top < PADDING) this.#ty += PADDING - top;
+      else if (bottom > areaH - PADDING) this.#ty -= bottom - (areaH - PADDING);
+      this.#tx = this.#clampPan(this.#tx, 'x');
+      this.#ty = this.#clampPan(this.#ty, 'y');
     }
     this.#setTransform(this.#tx, this.#ty, this.#scale, animate);
   }
 
-  /** Centers a strip narrower than the area; otherwise keeps its ends within the padding. */
-  #clampPan(tx: number): number {
-    const areaW = this.#root.clientWidth;
-    const contentW = (this.#layout?.stripWidth ?? 0) * this.#scale;
-    if (contentW <= areaW - 2 * PADDING) return (areaW - contentW) / 2;
-    return clamp(tx, areaW - PADDING - contentW, PADDING);
+  /** Centers content smaller than the area on that axis; otherwise keeps its ends within the padding. */
+  #clampPan(t: number, axis: 'x' | 'y'): number {
+    const { areaW, areaH } = this.#area();
+    const area = axis === 'x' ? areaW : areaH;
+    const size = this.#contentSize();
+    const content = (axis === 'x' ? size.width : size.height) * this.#scale;
+    if (content <= area - 2 * PADDING) return (area - content) / 2;
+    return clamp(t, area - PADDING - content, PADDING);
+  }
+
+  #area(): { areaW: number; areaH: number } {
+    return { areaW: this.#root.clientWidth, areaH: this.#root.clientHeight - labelHeight(this.#root) };
   }
 
   #setTransform(tx: number, ty: number, scale: number, animate: boolean): void {
@@ -283,6 +367,15 @@ export class Overview {
     // Keeps borders/outlines a constant on-screen width regardless of zoom.
     this.#strip.style.setProperty('--ov-scale', String(scale));
   }
+}
+
+function activeId(state: WorkspacesState): WorkspaceId {
+  return state.workspaces[state.active]!.id;
+}
+
+function focusWorkspaceById(state: WorkspacesState, id: WorkspaceId): WorkspacesState {
+  const index = state.workspaces.findIndex((ws) => ws.id === id);
+  return index === -1 ? state : layout.focusWorkspace(state, index);
 }
 
 function labelHeight(root: HTMLElement): number {

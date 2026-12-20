@@ -200,7 +200,7 @@ export class Strip {
     });
     shell.ipc.on(IPC.navigate, (_event, text: string) => this.#navigate(text));
     shell.ipc.on(IPC.cancelEdit, () => this.#focusWebContents());
-    shell.ipc.on(IPC.overviewPick, (_event, id: TabId) => this.#closeOverview(id));
+    shell.ipc.on(IPC.overviewPick, (_event, workspaceId: WorkspaceId, tabId: TabId | null) => this.#closeOverview(workspaceId, tabId));
     shell.ipc.on(IPC.permissionDecision, (_event, id: number, choice: PermissionChoice) => this.#decide(id, choice));
     shell.ipc.on(IPC.noticeAnswer, (_event, id: number, choice: NoticeChoice) => this.#answerNotice(id, choice));
     shell.ipc.on(IPC.sitePermissionsReset, (_event, origin: string) => {
@@ -753,7 +753,7 @@ export class Strip {
   }
 
   async #openOverview(startSearch = false): Promise<void> {
-    if (this.#overview || this.#state.columns.length === 0 || this.#switchFrom) return;
+    if (this.#overview || this.#tabs.size === 0 || this.#switchFrom) return;
     if (this.#switch) this.#endSwitch(this.#switchToken);
     this.#overview = true;
     // Fresh shots of every still-visible tab (on screen + pre-warmed neighbours), within budget.
@@ -770,7 +770,7 @@ export class Strip {
       tabs[id] = { title: this.#tabTitle(tab), url: this.#tabUrl(tab), snapshot: this.#snapshots.get(id) };
     }
     const payload: OverviewPayload = {
-      state: this.#state,
+      workspaces: this.#workspaces,
       viewportW: width,
       viewportH: height,
       gap: this.#config.gap,
@@ -783,10 +783,15 @@ export class Strip {
   }
 
   /** The shell already animated the zoom-in onto `id`: jump there and bring live views back. */
-  #closeOverview(id: TabId): void {
+  #closeOverview(workspaceId: WorkspaceId, tabId: TabId | null): void {
     if (!this.#overview) return;
     this.#overview = false;
-    this.#update((state) => layout.focusTab(state, id));
+    // The shell already zoomed in on that workspace: switch to it without another animation.
+    if (tabId !== null) this.#workspaces = layout.focusTabAnywhere(this.#workspaces, tabId);
+    else {
+      const index = this.#workspaces.workspaces.findIndex((ws) => ws.id === workspaceId);
+      if (index !== -1) this.#workspaces = layout.focusWorkspace(this.#workspaces, index);
+    }
     this.#relayout(false);
     this.#focusWebContents();
   }

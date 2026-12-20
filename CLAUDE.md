@@ -81,8 +81,12 @@ test/ or *.test.ts next to the layout module.
   when a newer small capture of the tab comes in (the page moved on). `#hideOtherWorkspaces` (in `#relayout`) hides views of tabs not
   on the active workspace. An empty workspace shows `ShellState.emptyHint` and gives keyboard
   focus to the shell so Mod keys keep working; closing the very last tab of all still opens a
-  new tab. The overview and tab search (Mod+O, Mod+/) cover the active workspace only until
-  the overview learns workspaces (step 4).
+  new tab. The overview (`renderer/overview.ts`) stacks every workspace (`OverviewPayload.workspaces`)
+  top to bottom, `ROW_GAP` apart, the trailing empty one as a dashed placeholder; selection is a
+  copy of `WorkspacesState` run through the same engine (h/l = focusLeft/Right, j/k =
+  `focusTabOrWorkspaceDown/Up`, PageUp/Down = workspace), panning on both axes. Tab search
+  matches across all workspaces. A pick sends `(workspaceId, tabId | null)`; main switches
+  without the slide (the zoom-in already lands on that row).
 - Rects are in **strip coordinates**; the caller subtracts the (animated) scroll offset.
   The engine computes the *target* offset; animation toward it lives in `main/`.
 - **Minimal-scroll rule:** if the focused column is already fully visible, offset is unchanged;

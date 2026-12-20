@@ -329,7 +329,7 @@ function revealFocusedColumn(): void {
 // ---------------------------------------------------------------------------------------------
 // Overview
 
-const overview = new Overview(document.getElementById('overview')!, (id) => window.shell.overviewPick(id));
+const overview = new Overview(document.getElementById('overview')!, (workspaceId, tabId) => window.shell.overviewPick(workspaceId, tabId));
 
 window.shell.onOverviewOpen((payload) => {
   urlField.blur();
