@@ -5,7 +5,6 @@
 tab bar: every tab is a column on an infinite horizontal strip, and you move along it with the
 keyboard.
 
-<!-- TODO: record a demo and save it as docs/demo.gif -->
 ![lenta demo](docs/demo.gif)
 
 ## How it works
