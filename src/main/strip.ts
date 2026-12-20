@@ -137,6 +137,8 @@ export class Strip {
   #inViewport = new Set<TabId>();
   readonly #snapshotTimer: ReturnType<typeof setInterval>;
   #discardTimer: ReturnType<typeof setInterval> | undefined;
+  /** Keys a newer lenta added that config.kdl's binds lack: offered in the bar until answered. */
+  #bindsOffer: { readonly id: number; readonly summary: string; readonly answer: (add: boolean) => void } | undefined;
   /** A config.kdl that failed to reload; shown in the bar for a few seconds. */
   #configError: { readonly id: number; readonly message: string } | undefined;
   #configErrorTimer: ReturnType<typeof setTimeout> | undefined;
@@ -864,9 +866,23 @@ export class Strip {
     }
   }
 
+  /** Offers keys that config.kdl's binds lack (see new-binds.ts); `answer` gets whether to add them. */
+  offerNewBinds(summary: string, answer: (add: boolean) => void): void {
+    this.#bindsOffer = { id: this.#nextBarId++, summary, answer };
+    this.#pushShellState();
+  }
+
   #answerNotice(id: number, choice: NoticeChoice): void {
     if (this.#configError?.id === id) {
       this.#clearConfigError();
+      return;
+    }
+    if (this.#bindsOffer?.id === id) {
+      const { answer } = this.#bindsOffer;
+      this.#bindsOffer = undefined;
+      answer(choice === 'add');
+      this.#pushShellState();
+      this.#focusWebContents();
       return;
     }
     const tab = [...this.#tabs.values()].find((t) => t.notice?.id === id);
@@ -881,17 +897,20 @@ export class Strip {
 
   /**
    * Shows the focused tab's oldest permission question, else a config reload error, else the
-   * tab's sign-in notice, else nothing, and makes room for the bar.
+   * offer of new keys, else the tab's sign-in notice, else nothing, and makes room for the bar.
+   * `force` resends it even if unchanged.
    */
-  #syncBar(): void {
+  #syncBar(force = false): void {
     const id = layout.focusedTabId(this.#state);
     const tab = this.#overview || id === undefined ? undefined : this.#tabs.get(id);
     const prompt = tab?.prompts[0];
     let bar: Bar | null = null;
     if (prompt) bar = { kind: 'permission', id: prompt.id, site: displaySite(prompt.origin), request: describeKeys(prompt.keys) };
     else if (this.#configError && !this.#overview) bar = { kind: 'config-error', ...this.#configError };
+    else if (this.#bindsOffer && !this.#overview) bar = { kind: 'new-binds', id: this.#bindsOffer.id, summary: this.#bindsOffer.summary };
     else if (tab?.notice) bar = { kind: 'signin-elsewhere', id: tab.notice.id };
-    if (bar?.id === this.#shownBarId) return;
+    // `force`: the shell (re)loaded and has no bar yet, e.g. one queued before it was ready.
+    if (bar?.id === this.#shownBarId && !force) return;
     const hadBar = this.#shownBarId !== undefined;
     this.#shownBarId = bar?.id;
     this.#win.webContents.send(IPC.bar, bar);
@@ -1058,7 +1077,7 @@ export class Strip {
       this.#lastShellState = key;
       this.#win.webContents.send(IPC.state, state);
     }
-    this.#syncBar();
+    this.#syncBar(force);
   }
 
   /** "Empty workspace · ⌥T new tab", with the keys actually bound. */

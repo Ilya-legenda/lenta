@@ -250,11 +250,14 @@ export function chordText(binding: Pick<Binding, 'mods' | 'code'>): string {
   return [...mods, keyName(binding.code)].join('+');
 }
 
+/** One line of a `binds` block, indented: `    Mod+3 { focus-workspace 3; }`. */
+export function bindKdlLine(binding: Binding): string {
+  return `    ${chordText(binding)} { ${actionKdl(binding.action)}; }`;
+}
+
 /** The `binds { … }` block for config.kdl: the built-in bindings that apply on `platform`. */
 export function renderBindsKdl(platform: string, bindings: readonly Binding[] = BINDINGS): string {
-  const lines = bindings
-    .filter((b) => !b.platform || (b.platform === 'mac') === (platform === 'darwin'))
-    .map((b) => `    ${chordText(b)} { ${actionKdl(b.action)}; }`);
+  const lines = bindings.filter((b) => !b.platform || (b.platform === 'mac') === (platform === 'darwin')).map(bindKdlLine);
   return `binds {\n${lines.join('\n')}\n}\n`;
 }
 

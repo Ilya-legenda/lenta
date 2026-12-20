@@ -195,6 +195,9 @@ window.shell.onBar((next) => {
   } else if (next.kind === 'config-error') {
     barText.textContent = `${next.message} — keeping the previous settings`;
     barActions.replaceChildren(barButton('×', 'dismiss', 'dismiss'));
+  } else if (next.kind === 'new-binds') {
+    barText.textContent = `New keys your config.kdl doesn't bind yet: ${next.summary}`;
+    barActions.replaceChildren(barButton('Add to config.kdl', 'add', 'primary'), barButton('Not now', 'dismiss'));
   } else {
     barText.textContent = "Google doesn't allow signing in to lenta yet. Open in your default browser?";
     barActions.replaceChildren(barButton('Open in default browser', 'open', 'primary'), barButton('×', 'dismiss', 'dismiss'));

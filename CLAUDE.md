@@ -142,6 +142,16 @@ Mod is configurable: default **Option** on macOS, **Alt** elsewhere.
 | Mod+Shift+1…9 (+ Mod+Ctrl+1…9 on macOS) | move column to workspace N |
 | Mod+Shift+U / I, Mod+Shift+Page_Down / Page_Up | move workspace down / up |
 
+**New keys for old configs** (`main/new-binds.ts`, pure + `offered-binds.json`): a `binds`
+section replaces the built-ins, so keys added later never reach existing configs. At startup,
+when config.kdl has its own binds, `missingNewBinds` picks built-in bindings for actions in
+`NEW_ACTION_GROUPS` (added after 0.2.0: workspaces, ad blocker; older ones a user removed are
+never offered) that the user binds to no key, whose keys aren't taken, and that weren't offered
+before. The bar (`new-binds`) offers them until answered: Add → `appendBinds` inserts them at
+the end of the binds section (text splice at the node's location, rest of the file untouched)
+under a `// Added by lenta X: …` comment and the watcher applies it; either answer records the
+actions as offered. When adding an action with a default key, add it to `NEW_ACTION_GROUPS`.
+
 Workspace actions use niri's names; numbered ones are `focus-workspace N` /
 `move-column-to-workspace N` in config.kdl and `focus-workspace-N` / `move-column-to-workspace-N`
 as `Action` strings (`workspaceNumberAction` parses them). No Mod+Ctrl+letter/digit outside

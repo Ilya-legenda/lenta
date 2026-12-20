@@ -104,10 +104,12 @@ export type Bar =
   /** Google refused to sign in here: offer to continue in the default browser. */
   | { readonly kind: 'signin-elsewhere'; readonly id: number }
   /** A saved config.kdl couldn't be applied; the previous config stays in effect. */
-  | { readonly kind: 'config-error'; readonly id: number; readonly message: string };
+  | { readonly kind: 'config-error'; readonly id: number; readonly message: string }
+  /** config.kdl's own binds lack keys added in a newer lenta: offer to add them. */
+  | { readonly kind: 'new-binds'; readonly id: number; readonly summary: string };
 
-/** open = continue in the default browser; dismiss = hide the notice. */
-export type NoticeChoice = 'open' | 'dismiss';
+/** open = continue in the default browser; add = add the new keys to config.kdl; dismiss = hide the notice. */
+export type NoticeChoice = 'open' | 'add' | 'dismiss';
 
 /** once = this request only; always / block = remembered for the site; dismiss = no, not remembered. */
 export type PermissionChoice = 'once' | 'always' | 'block' | 'dismiss';

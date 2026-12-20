@@ -126,7 +126,15 @@ plain letters without a modifier are errors — the previous bindings stay until
 Actions: `focus-column-left/right`, `focus-window-down/up`, `move-column-left/right`, `new-tab`,
 `close-window`, `reopen-closed-tab`, `edit-url`, `switch-preset-column-width`, `maximize-column`,
 `consume-window-into-column`, `expel-window-from-column`, `toggle-overview`, `search-tabs`, `back`, `forward`,
-`reload`, `find`, `zoom-in`, `zoom-out`, `zoom-reset`, `devtools`.
+`reload`, `find`, `zoom-in`, `zoom-out`, `zoom-reset`, `devtools`, `toggle-adblock-for-site`,
+`focus-workspace-down/up`, `focus-workspace N`, `focus-window-or-workspace-down/up`,
+`move-column-to-workspace-down/up`, `move-column-to-workspace N`, `move-workspace-down/up`.
+
+**New keys after an update.** Since your `binds` is the complete list, keys that a newer lenta
+adds (like workspaces) aren't bound for you automatically. When there are some, a bar offers
+them once: **Add to config.kdl** appends them at the end of `binds`, with a comment, leaving
+the rest of the file as it is; **Not now** leaves the file alone and doesn't ask again for
+those keys. Keys you already use for something else are never offered.
 
 **Address bar:** `Enter` loads, `Escape` returns to the page. Text without a dot, or with a
 space, goes to the search engine. `localhost:3000` is treated as an address.

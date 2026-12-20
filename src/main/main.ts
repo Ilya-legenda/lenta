@@ -1,5 +1,5 @@
 import { app, BrowserWindow, crashReporter, ipcMain, Menu, session, type WebContents } from 'electron';
-import { mkdirSync, watch } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, watch, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { IPC } from '../shared/constants.ts';
 import { Adblock } from './adblock.ts';
@@ -8,6 +8,8 @@ import type { Config } from './config.ts';
 import { cheatSheet } from './binds.ts';
 import { loadConfig, readConfigFile, reloadErrorMessage } from './config-file.ts';
 import { DEMO, runDemo, useDemoProfile } from './demo.ts';
+import { BINDINGS } from './keybindings.ts';
+import { appendBinds, missingNewBinds, OfferedBinds } from './new-binds.ts';
 import { Downloads } from './downloads.ts';
 import { carryOverLegacyFiles, LEGACY_APP_NAME } from './legacy.ts';
 import { canPrompt, classifyCheck, classifyRequest, describeDenial, originOf, queryNameToKey, reportedState, type SiteKey } from './permissions.ts';
@@ -204,6 +206,24 @@ app.whenReady().then(() => {
   ipcMain.on(IPC.cheatSheet, (event) => {
     event.returnValue = event.senderFrame?.url === NEW_TAB_URL ? cheatSheet(config.binds, config.mod, process.platform) : [];
   });
+
+  // A config.kdl with its own binds (which replace the built-in ones) doesn't get keys added in
+  // later versions: offer them once, and add them only if the user says so.
+  const offered = new OfferedBinds(dataDir);
+  const missing = config.binds === BINDINGS ? undefined : missingNewBinds(config.binds, config.mod, process.platform, offered.actions);
+  if (missing && missing.binds.length > 0) {
+    strip?.offerNewBinds(missing.summary, (add) => {
+      offered.add(missing.binds.map((b) => b.action));
+      if (!add) return;
+      try {
+        const text = appendBinds(readFileSync(loaded.file, 'utf8'), missing.binds, `Added by lenta ${app.getVersion()}: ${missing.names}`);
+        writeFileSync(`${loaded.file}.tmp`, text);
+        renameSync(`${loaded.file}.tmp`, loaded.file); // the watcher below applies it
+      } catch (error) {
+        console.warn(`lenta: could not add the new keys to ${loaded.file}: ${String(error)}`);
+      }
+    });
+  }
 
   // Live reload, like niri: a valid save applies at once; a broken one keeps the current config
   // and says why in the bar.
