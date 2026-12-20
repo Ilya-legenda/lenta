@@ -54,6 +54,17 @@ test/ or *.test.ts next to the layout module.
 - API: `addTab`, `closeTab`, `focusLeft/Right/Up/Down`, `moveColumnLeft/Right`,
   `consumeIntoColumn`, `expelFromColumn`, `cycleWidth`, `toggleMaximize`, and
   `computeLayout(state, viewportW, viewportH, gap) → { rects per tab, scrollOffset }`.
+- **Workspaces** (`workspaces.ts`, niri's dynamic workspaces): `WorkspacesState` = workspaces
+  top to bottom, each `{ id, layout: LayoutState }` with its own focus and view offset, plus
+  `active` and `nextId`. Invariants, restored by `normalize` after every operation: the last
+  workspace is empty; an emptied workspace stays while active and disappears once left; an
+  empty active workspace right above the trailing one replaces it (never two empty at the
+  bottom — the one deviation from niri). Strip operations run through `updateActive(state, op)`
+  (or `updateTabWorkspace` / `closeTabAnywhere` for a tab on any workspace); plus
+  `focusWorkspace(Up/Down)`, `focusTabOrWorkspaceUp/Down`, `moveColumnToWorkspace(Up/Down)`
+  (inserted right of the target's focused column, focus follows), `moveWorkspaceUp/Down`
+  (never past the trailing empty one), `focusTabAnywhere`, `mapLayouts`, `restoreWorkspaces`.
+  Tab ids are unique across all workspaces. Step 1 of 5: not wired into `main/` yet.
 - Rects are in **strip coordinates**; the caller subtracts the (animated) scroll offset.
   The engine computes the *target* offset; animation toward it lives in `main/`.
 - **Minimal-scroll rule:** if the focused column is already fully visible, offset is unchanged;

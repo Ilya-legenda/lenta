@@ -28,3 +28,25 @@ export type { LayoutOptions, TabPlacement, TabPosition } from './operations.ts';
 export { columnWidth, computeLayout } from './compute-layout.ts';
 export { restoreLayout } from './restore.ts';
 export type { ColumnSpec } from './restore.ts';
+export {
+  activeLayout,
+  closeTabAnywhere,
+  createWorkspaces,
+  findTabWorkspace,
+  focusTabAnywhere,
+  focusTabOrWorkspaceDown,
+  focusTabOrWorkspaceUp,
+  focusWorkspace,
+  focusWorkspaceDown,
+  focusWorkspaceUp,
+  mapLayouts,
+  moveColumnToWorkspace,
+  moveColumnToWorkspaceDown,
+  moveColumnToWorkspaceUp,
+  moveWorkspaceDown,
+  moveWorkspaceUp,
+  restoreWorkspaces,
+  updateActive,
+  updateTabWorkspace,
+} from './workspaces.ts';
+export type { Workspace, WorkspaceId, WorkspaceSpec, WorkspacesState } from './workspaces.ts';
