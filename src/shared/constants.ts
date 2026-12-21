@@ -39,6 +39,11 @@ export const IPC = {
   noticeAnswer: 'shell:notice-answer',
   sitePermissionsReset: 'shell:site-permissions-reset',
   adblockToggle: 'shell:adblock-toggle',
+  bookmarkToggle: 'shell:bookmark-toggle',
+  openUrl: 'shell:open-url',
+  // shell → main (invoke)
+  searchPages: 'shell:search-pages',
+  completeUrl: 'shell:complete-url',
   // tab preload → main (sync)
   permissionState: 'tab:permission-state',
   cheatSheet: 'tab:cheat-sheet',

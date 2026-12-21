@@ -266,6 +266,28 @@ rendered to `build/icon.png` by `npm run icon` (Electron offscreen render; captu
 hidden transparent window fails with UnknownVizError). `npm audit` moderate findings are all
 inside electron-builder's tooling; production deps are clean.
 
+## History and bookmarks
+
+- **`main/history.ts`** (`History`, Node fs only): one entry per URL (`url, title, visits,
+  lastVisit`), http(s) only; a visit within 1 s of the last one isn't counted; `frecency` = visits
+  halving every 30 days; entries older than `keepDays` are pruned (load, config reload), capped
+  at 50k. Saved debounced (2 s) and flushed on window close. `search` = every word in title/URL,
+  by frecency. `complete(typed)` = inline address completion: matches ignore scheme and `www.`
+  unless typed; while still typing the host it completes to `host/`, past it to the most likely
+  whole address.
+- **`main/bookmarks.ts`**: `bookmarks.json`, saved at once; `toggle` (http(s) only), `search`
+  newest first.
+- **Strip:** `did-navigate` and main-frame `did-navigate-in-page` record visits,
+  `page-title-updated` fixes titles (when `history.enabled`). `toggle-bookmark` (Primary+D, star
+  button via `shell:bookmark-toggle`), `clear-history` (unbound). `ShellState.bookmarked` (null
+  off web pages). Invoke handlers on the shell: `searchPages(query)` → bookmarks first, then
+  history, minus URLs open in tabs, max 8; `completeUrl(typed)`; `openUrl(url)` opens a column.
+- **Shell:** the URL field requests a completion after each insertion at the end and shows it
+  selected (stale answers dropped); Tab accepts. The overview search lists the pages under the
+  field (`.ov-results`); arrows/Tab step through matching tiles, then the pages; Enter on a
+  page closes the overview back to where it was and opens the page in a new column.
+- Config: `history { enabled #true; keep-days 90 }`.
+
 ## Mouse and touchpad
 
 - **Where the wheel is caught:** in the pages, not in main. Electron's `before-mouse-event` never

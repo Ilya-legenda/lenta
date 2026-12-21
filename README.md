@@ -160,6 +160,13 @@ those keys. Keys you already use for something else are never offered.
 **Address bar:** `Enter` loads, `Escape` returns to the page. Text without a dot, or with a
 space, goes to the search engine. `localhost:3000` is treated as an address.
 
+**History and bookmarks:** visited pages are remembered (`history.json`, forgotten after 90 days
+by default). Typing in the address bar completes from them (`git` → `github.com/`; keep typing,
+or `Tab` / `→` to accept). `Cmd+D` (`Ctrl+D`) or the star in the top bar bookmarks the page.
+`Mod+/` searches bookmarks (★) and history too, listed under the field: arrows / `Tab` reach
+them after the open tabs, `Enter` opens one in a new column. `clear-history` (bind it in
+`binds`) forgets everything; `history { enabled #false }` stops recording.
+
 **Overview:** every workspace, stacked like in niri. Arrow keys or `h` `j` `k` `l` move the
 selection (`j` / `k` go on to the next workspace at the end of a column; `Page Down` / `Page Up`
 jump a workspace); `/` starts a search across all workspaces (or open it with `Mod+/`): tabs
@@ -205,6 +212,11 @@ tabs {
     discard-after-minutes 30
 }
 
+history {
+    enabled #true          // #false stops recording visited pages
+    keep-days 90
+}
+
 gestures {
     swipe-strip #true      // #false: a sideways swipe scrolls the strip only with Mod
 }
@@ -224,6 +236,7 @@ adblock {
 | `search-url` | Search engine URL; `%s` is replaced by the query |
 | `binds` | Key bindings; see [Keybindings](#keybindings) |
 | `tabs.discard-after-minutes` | Unload tabs hidden this long to save memory; they reload when shown again (0 = never). The focused tab, tabs playing audio and tabs you typed into in the last 30 minutes are never unloaded |
+| `history.enabled`, `history.keep-days` | Remember visited pages (for address completion and `Mod+/`), forgetting those not visited for `keep-days` (1–3650, default 90) |
 | `gestures.swipe-strip` | A two-finger sideways swipe scrolls the strip where the page can't scroll sideways: `#true` (default) or `#false` (only with `Mod`) |
 | `adblock.enabled` | The built-in ad and tracker blocker: `#true` (default) or `#false`. KDL v2 writes booleans with a `#` |
 
@@ -237,7 +250,8 @@ At startup, if a setting is invalid, only that setting falls back to its default
 reported with its line and column, and the defaults are used until it's fixed. An existing
 `config.json` from lenta 0.1.x is converted to `config.kdl` once (kept as `config.json.bak`).
 
-The session (`session.json`), remembered site permissions (`permissions.json`), sites the ad
+The session (`session.json`), history (`history.json`), bookmarks (`bookmarks.json`),
+remembered site permissions (`permissions.json`), sites the ad
 blocker is off for (`adblock-sites.json`) and the blocker's filter cache (`adblock/`) are saved
 next to the config.
 

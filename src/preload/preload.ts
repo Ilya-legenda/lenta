@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/constants.ts';
 import { listenForWheel } from './wheel.ts';
 import type { TabId } from '../core/layout/index.ts';
-import type { Bar, DownloadInfo, FindResult, OverviewPayload, ScreenRect, ShellApi, ShellState, WorkspaceSwitchPayload } from '../shared/shell-api.ts';
+import type { Bar, DownloadInfo, FindResult, OverviewPayload, PageResult, ScreenRect, ShellApi, ShellState, WorkspaceSwitchPayload } from '../shared/shell-api.ts';
 
 const api: ShellApi = {
   platform: process.platform,
@@ -84,6 +84,18 @@ const api: ShellApi = {
   },
   toggleAdblock() {
     ipcRenderer.send(IPC.adblockToggle);
+  },
+  toggleBookmark() {
+    ipcRenderer.send(IPC.bookmarkToggle);
+  },
+  searchPages(query) {
+    return ipcRenderer.invoke(IPC.searchPages, query) as Promise<PageResult[]>;
+  },
+  completeUrl(typed) {
+    return ipcRenderer.invoke(IPC.completeUrl, typed) as Promise<string>;
+  },
+  openUrl(url) {
+    ipcRenderer.send(IPC.openUrl, url);
   },
   navigate(text) {
     ipcRenderer.send(IPC.navigate, text);

@@ -8,6 +8,8 @@ import type { Config } from './config.ts';
 import { cheatSheet } from './binds.ts';
 import { loadConfig, readConfigFile, reloadErrorMessage } from './config-file.ts';
 import { DEMO, runDemo, useDemoProfile } from './demo.ts';
+import { Bookmarks } from './bookmarks.ts';
+import { History } from './history.ts';
 import { BINDINGS } from './keybindings.ts';
 import { appendBinds, missingNewBinds, OfferedBinds } from './new-binds.ts';
 import { Downloads } from './downloads.ts';
@@ -135,7 +137,15 @@ function watchFile(file: string, onChange: () => void): void {
 /** The window's strip, once created: permission questions are routed to it. */
 let strip: Strip | undefined;
 
-function createWindow(config: Config, dataDir: string, downloads: Downloads, sites: SitePermissions, adblock: Adblock): BrowserWindow {
+/** What a window's strip remembers across windows and launches. */
+interface Stores {
+  readonly sites: SitePermissions;
+  readonly adblock: Adblock;
+  readonly history: History;
+  readonly bookmarks: Bookmarks;
+}
+
+function createWindow(config: Config, dataDir: string, downloads: Downloads, stores: Stores): BrowserWindow {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
@@ -157,7 +167,7 @@ function createWindow(config: Config, dataDir: string, downloads: Downloads, sit
 
   win.webContents.ipc.on(IPC.downloadReveal, (_event, id: number) => downloads.reveal(id));
 
-  const windowStrip = new Strip(win, config, sites, adblock);
+  const windowStrip = new Strip(win, config, stores.sites, stores.adblock, { history: stores.history, bookmarks: stores.bookmarks });
   strip = windowStrip;
   if (DEMO) runDemo(win, windowStrip, config);
   else {
@@ -172,6 +182,7 @@ function createWindow(config: Config, dataDir: string, downloads: Downloads, sit
   win.on('close', () => {
     writer.schedule(() => windowStrip.toSession());
     writer.flush();
+    stores.history.flush();
   });
   return win;
 }
@@ -199,7 +210,8 @@ app.whenReady().then(() => {
     () => app.getPath('downloads'),
     (info) => BrowserWindow.getAllWindows()[0]?.webContents.send(IPC.download, info),
   );
-  createWindow(config, dataDir, downloads, sitePermissions, adblock);
+  const stores: Stores = { sites: sitePermissions, adblock, history: new History(dataDir, config.historyKeepDays), bookmarks: new Bookmarks(dataDir) };
+  createWindow(config, dataDir, downloads, stores);
 
   // The new-tab page's preload fills its cheat sheet from the bindings in effect. Only that page
   // (identified by the sending frame's URL) gets an answer.
@@ -236,11 +248,12 @@ app.whenReady().then(() => {
     }
     config = result.config;
     adblock.setEnabled(config.adblock);
+    stores.history.setKeepDays(config.historyKeepDays);
     strip?.applyConfig(config);
   });
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow(config, dataDir, downloads, sitePermissions, adblock);
+    if (BrowserWindow.getAllWindows().length === 0) createWindow(config, dataDir, downloads, stores);
   });
 });
 

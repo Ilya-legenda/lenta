@@ -188,11 +188,12 @@ describe('cheatSheet', () => {
     const rows = cheatSheet(DEFAULT_CONFIG.binds, 'alt', 'darwin');
     assert.deepEqual(rows[0], { keys: '⌥H / ⌥L', does: 'focus column left / right' });
     assert.deepEqual(rows.at(-1), { keys: '⌘F', does: 'find in page' });
-    assert.equal(rows.length, 11);
+    assert.equal(rows.length, 12);
     assert.deepEqual(rows[7], { keys: '⌥U / ⌥I', does: 'workspace below / above' });
     assert.deepEqual(rows[8], { keys: '⌃⌥U / ⌃⌥I', does: 'move column to the workspace below / above' });
     assert.deepEqual(cheatSheet(DEFAULT_CONFIG.binds, 'alt', 'linux')[8], { keys: 'Ctrl+Alt+PgDn / Ctrl+Alt+PgUp', does: 'move column to the workspace below / above' });
-    assert.deepEqual(rows.at(-2), { keys: '⌥B', does: 'ad blocker on this site' });
+    assert.deepEqual(rows.at(-3), { keys: '⌥B', does: 'ad blocker on this site' });
+    assert.deepEqual(rows.at(-2), { keys: '⌘D', does: 'bookmark page' });
   });
 
   it('shows keys, never the wheel', () => {

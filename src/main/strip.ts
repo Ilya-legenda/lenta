@@ -3,8 +3,10 @@ import path from 'node:path';
 import * as layout from '../core/layout/index.ts';
 import type { ColumnSpec, Layout, LayoutState, TabId, WorkspaceId, WorkspaceSpec, WorkspacesState } from '../core/layout/index.ts';
 import { IPC, PROMPT_BAR_HEIGHT, TOPBAR_HEIGHT } from '../shared/constants.ts';
-import type { Bar, NoticeChoice, OverviewPayload, OverviewTab, PermissionChoice, ScreenRect, ShellState, SwitchTile, WorkspaceSwitchPayload } from '../shared/shell-api.ts';
+import type { Bar, NoticeChoice, OverviewPayload, OverviewTab, PageResult, PermissionChoice, ScreenRect, ShellState, SwitchTile, WorkspaceSwitchPayload } from '../shared/shell-api.ts';
 import type { Adblock } from './adblock.ts';
+import type { Bookmarks } from './bookmarks.ts';
+import { isHistoryUrl, type History } from './history.ts';
 import { Animator } from './animator.ts';
 import { nearestIndex, type Config } from './config.ts';
 import { discardCheckIntervalMs, shouldDiscard } from './discard.ts';
@@ -33,6 +35,8 @@ const SNAPSHOT_INTERVAL_MS = 10_000;
 const OVERVIEW_CAPTURE_BUDGET_MS = 400;
 /** A workspace switch waits at most this long for full-size captures of the outgoing tabs. */
 const SWITCH_CAPTURE_BUDGET_MS = 150;
+/** At most this many bookmarks and history pages are listed under an overview search. */
+const SEARCH_RESULTS = 8;
 /** A Mod+press becomes a drag once the pointer moves this far (else it was a click). */
 const DRAG_THRESHOLD_PX = 5;
 /** How often a drag follows the pointer. */
@@ -198,17 +202,21 @@ export class Strip {
 
   readonly #sites: SitePermissions;
   readonly #adblock: Adblock;
+  readonly #history: History;
+  readonly #bookmarks: Bookmarks;
   #adblockCountTimer: ReturnType<typeof setTimeout> | undefined;
   /** Ids for bar contents (permission prompts and notices share them). */
   #nextBarId = 1;
   /** What the bar currently shows (also decides the extra top inset). */
   #shownBarId: number | undefined;
 
-  constructor(win: BrowserWindow, config: Config, sites: SitePermissions, adblock: Adblock) {
+  constructor(win: BrowserWindow, config: Config, sites: SitePermissions, adblock: Adblock, pages: { history: History; bookmarks: Bookmarks }) {
     this.#win = win;
     this.#config = config;
     this.#sites = sites;
     this.#adblock = adblock;
+    this.#history = pages.history;
+    this.#bookmarks = pages.bookmarks;
     // Blocked requests arrive in bursts while a page loads: update the shield at a steady pace.
     adblock.onBlocked = (contents) => {
       if (contents !== this.#focusedContents() || this.#adblockCountTimer !== undefined) return;
@@ -249,6 +257,12 @@ export class Strip {
       this.#pushShellState();
     });
     shell.ipc.on(IPC.adblockToggle, () => this.dispatch('toggle-adblock-for-site'));
+    shell.ipc.on(IPC.bookmarkToggle, () => this.dispatch('toggle-bookmark'));
+    shell.ipc.handle(IPC.searchPages, (_event, query: unknown) => (typeof query === 'string' ? this.#searchPages(query) : []));
+    shell.ipc.handle(IPC.completeUrl, (_event, typed: unknown) => (typeof typed === 'string' ? this.#history.complete(typed) : ''));
+    shell.ipc.on(IPC.openUrl, (_event, url: unknown) => {
+      if (typeof url === 'string' && isHistoryUrl(url)) this.openTab(url);
+    });
     shell.ipc.on(IPC.find, (_event, text: string, forward: boolean, newSearch: boolean) => this.#find(text, forward, newSearch));
     shell.ipc.on(IPC.findStop, () => {
       this.#stopFind();
@@ -408,12 +422,15 @@ export class Strip {
         this.#cancelPrompts(tab);
         this.#updateNotice(tab, url);
       }
+      if (this.#config.historyEnabled) this.#history.visit(url, contents.getTitle());
       pageChanged();
     });
     // Google's sign-in is a single-page app: it reaches its block page without a full navigation.
     contents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
       const tab = this.#currentTab(id, contents);
       if (tab && isMainFrame) this.#updateNotice(tab, url);
+      // Single-page apps navigate without loading: those are visits too.
+      if (isMainFrame && this.#config.historyEnabled) this.#history.visit(url, contents.getTitle());
       pageChanged();
     });
     contents.on('did-start-loading', pushShellState);
@@ -422,7 +439,10 @@ export class Strip {
       // First good snapshot for tabs that loaded while merely pre-warmed (or before scrolling away).
       if (this.#tabs.get(id)?.visible && !this.#overview) void this.#capture(id);
     });
-    contents.on('page-title-updated', pageChanged);
+    contents.on('page-title-updated', (_event, title) => {
+      if (this.#config.historyEnabled) this.#history.setTitle(contents.getURL(), title);
+      pageChanged();
+    });
     // Cmd/Ctrl + mouse wheel or trackpad: Electron only reports it; apply the same steps as the keys.
     contents.on('zoom-changed', (_event, direction) => {
       if (this.#currentTab(id, contents)) this.#zoom(contents, direction);
@@ -784,6 +804,17 @@ export class Strip {
           contents.reload();
           this.#pushShellState();
         }
+        return true;
+      case 'toggle-bookmark': {
+        const url = contents?.getURL() ?? '';
+        if (contents && isHistoryUrl(url)) {
+          this.#bookmarks.toggle(url, contents.getTitle());
+          this.#pushShellState();
+        }
+        return true;
+      }
+      case 'clear-history':
+        this.#history.clear();
         return true;
       case 'reload': {
         const id = layout.focusedTabId(this.#state);
@@ -1412,6 +1443,7 @@ export class Strip {
       adblock: contents ? this.#adblock.status(contents) : null,
       workspace: { index: this.#workspaces.active, count: this.#workspaces.workspaces.length },
       emptyHint: this.#state.columns.length === 0 ? this.#emptyHint() : null,
+      bookmarked: contents && isHistoryUrl(contents.getURL()) ? this.#bookmarks.has(contents.getURL()) : null,
       columns: this.#state.columns.map((column, index) => ({
         tabs: column.tabs.length,
         focusedTab: column.focusedTab,
@@ -1428,6 +1460,24 @@ export class Strip {
       this.#win.webContents.send(IPC.state, state);
     }
     this.#syncBar(force);
+  }
+
+  /**
+   * Pages matching a search in the overview (Mod+/) that aren't open in a tab (those are tiles):
+   * bookmarks first, then history, most likely first.
+   */
+  #searchPages(query: string): PageResult[] {
+    const open = new Set([...this.#tabs.values()].map((tab) => this.#tabUrl(tab)));
+    const results: PageResult[] = [];
+    const seen = new Set<string>();
+    const add = (url: string, title: string, bookmarked: boolean): void => {
+      if (results.length >= SEARCH_RESULTS || open.has(url) || seen.has(url)) return;
+      seen.add(url);
+      results.push({ url, title, bookmarked });
+    };
+    for (const b of this.#bookmarks.search(query, SEARCH_RESULTS)) add(b.url, b.title, true);
+    for (const h of this.#history.search(query, SEARCH_RESULTS * 2)) add(h.url, h.title, this.#bookmarks.has(h.url));
+    return results;
   }
 
   /** "Empty workspace · ⌥T new tab", with the keys actually bound. */

@@ -27,6 +27,7 @@ describe('parseConfigKdl', () => {
       tabs { discard-after-minutes 10; }
       adblock { enabled #false; }
       gestures { swipe-strip #false; }
+      history { enabled #false; keep-days 7; }
     `);
     assert.deepEqual(warnings, []);
     assert.deepEqual(config, {
@@ -40,6 +41,8 @@ describe('parseConfigKdl', () => {
       binds: DEFAULT_CONFIG.binds,
       adblock: false,
       swipeStrip: false,
+      historyEnabled: false,
+      historyKeepDays: 7,
     });
   });
 

@@ -33,6 +33,8 @@ describe('parseConfig', () => {
       discardAfterMinutes: 0.5,
       adblock: false,
       swipeStrip: false,
+      historyEnabled: false,
+      historyKeepDays: 7,
     });
     assert.deepEqual(warnings, []);
     assert.deepEqual(config, {
@@ -46,6 +48,8 @@ describe('parseConfig', () => {
       binds: DEFAULT_CONFIG.binds,
       adblock: false,
       swipeStrip: false,
+      historyEnabled: false,
+      historyKeepDays: 7,
     });
   });
 

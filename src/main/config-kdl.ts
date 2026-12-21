@@ -37,6 +37,8 @@ const KDL_PATHS: Record<string, string> = {
   discardAfterMinutes: 'tabs.discard-after-minutes',
   adblock: 'adblock.enabled',
   swipeStrip: 'gestures.swipe-strip',
+  historyEnabled: 'history.enabled',
+  historyKeepDays: 'history.keep-days',
 };
 
 /** Parses config.kdl text into a validated Config. Never throws; problems become warnings. */
@@ -103,6 +105,13 @@ export function parseConfigKdl(text: string): KdlConfigResult {
         for (const child of children) {
           if (child.getName() === 'discard-after-minutes') raw['discardAfterMinutes'] = first(child);
           else unknown(child, 'tabs.');
+        }
+        break;
+      case 'history':
+        for (const child of children) {
+          if (child.getName() === 'enabled') raw['historyEnabled'] = first(child);
+          else if (child.getName() === 'keep-days') raw['historyKeepDays'] = first(child);
+          else unknown(child, 'history.');
         }
         break;
       case 'gestures':
@@ -175,6 +184,14 @@ tabs {
     // Unload tabs hidden this long to save memory (0 = never). The focused tab, tabs playing
     // audio and tabs you typed into in the last 30 minutes are never unloaded.
     discard-after-minutes ${config.discardAfterMinutes}
+}
+
+history {
+    // Visited pages, for Mod+/ search and address completion; kept in history.json next to
+    // this file. #false stops recording (what's there stays until it's cleared or expires).
+    enabled ${config.historyEnabled ? '#true' : '#false'}
+    // Forget pages not visited for this many days (1–3650).
+    keep-days ${config.historyKeepDays}
 }
 
 gestures {

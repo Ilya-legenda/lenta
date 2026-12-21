@@ -50,6 +50,8 @@ const ACTIONS: Record<string, Exclude<Action, WorkspaceNumberAction>> = {
   'move-column-to-workspace-up': 'move-column-to-workspace-up',
   'move-workspace-down': 'move-workspace-down',
   'move-workspace-up': 'move-workspace-up',
+  'toggle-bookmark': 'toggle-bookmark',
+  'clear-history': 'clear-history',
 };
 
 /** Actions that take a workspace number, like niri's `focus-workspace 3`. */
@@ -92,6 +94,8 @@ const PREFERRED_NAME: Record<Exclude<Action, WorkspaceNumberAction>, string> = {
   'move-column-to-workspace-up': 'move-column-to-workspace-up',
   'move-workspace-down': 'move-workspace-down',
   'move-workspace-up': 'move-workspace-up',
+  'toggle-bookmark': 'toggle-bookmark',
+  'clear-history': 'clear-history',
 };
 
 /** An action as written in config.kdl: `focus-window-down`, `focus-workspace 3`. */
@@ -339,6 +343,7 @@ const CHEAT_SHEET: readonly { actions: readonly (readonly [Action, string])[]; t
     together: 'move column to the workspace below / above',
   },
   { actions: [['toggle-adblock-for-site', 'ad blocker on this site']], together: 'ad blocker on this site' },
+  { actions: [['toggle-bookmark', 'bookmark page']], together: 'bookmark page' },
   { actions: [['find', 'find in page']], together: 'find in page' },
 ];
 

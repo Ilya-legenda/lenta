@@ -35,6 +35,7 @@ const newAction = (name: string, matches: (binding: Binding) => boolean): NewGro
 const NEW_GROUPS: readonly NewGroup[] = [
   newAction('workspaces', (b) => b.action.includes('workspace')),
   newAction('ad blocker', (b) => b.action === 'toggle-adblock-for-site'),
+  newAction('bookmarks', (b) => b.action === 'toggle-bookmark'),
   {
     name: 'mouse wheel',
     matches: (b) => isWheelCode(b.code),

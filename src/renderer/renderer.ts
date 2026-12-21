@@ -25,7 +25,7 @@ const zoomBadge = document.getElementById('zoom')!;
 
 const emptyHint = document.getElementById('empty-hint')!;
 
-let current: ShellState = { url: '', loading: false, site: null, zoom: 1, adblock: null, workspace: { index: 0, count: 1 }, emptyHint: null, columns: [] };
+let current: ShellState = { url: '', loading: false, site: null, zoom: 1, adblock: null, workspace: { index: 0, count: 1 }, emptyHint: null, bookmarked: null, columns: [] };
 
 // ---------------------------------------------------------------------------------------------
 // Focus ring
@@ -53,6 +53,7 @@ window.shell.onState((state) => {
   if (!editingUrl()) urlField.value = state.url;
   topbar.classList.toggle('loading', state.loading);
   renderAdblock(state);
+  renderBookmark(state);
   renderSitePermissions(state);
   zoomBadge.hidden = state.zoom === 1;
   zoomBadge.textContent = `${Math.round(state.zoom * 100)}%`;
@@ -78,8 +79,29 @@ window.shell.onFocusUrl(() => {
   urlField.select();
 });
 
+// Inline completion from history: typed `git` → `git|hub.com/` with the completion selected, so
+// typing on replaces it, Backspace removes it, and Tab / → / End accept it.
+let completing = 0;
+urlField.addEventListener('input', (event) => {
+  const typed = urlField.value;
+  const atEnd = urlField.selectionStart === typed.length;
+  if (!(event as InputEvent).inputType?.startsWith('insert') || !atEnd || typed === '') return;
+  const request = ++completing;
+  void window.shell.completeUrl(typed).then((rest) => {
+    if (request !== completing || !rest || !editingUrl() || urlField.value !== typed) return;
+    urlField.value = typed + rest;
+    urlField.setSelectionRange(typed.length, urlField.value.length);
+  });
+});
+
 urlField.addEventListener('keydown', (event) => {
   if (event.isComposing) return;
+  const end = urlField.value.length;
+  if (event.key === 'Tab' && urlField.selectionStart !== urlField.selectionEnd && urlField.selectionEnd === end) {
+    event.preventDefault();
+    urlField.setSelectionRange(end, end);
+    return;
+  }
   if (event.key === 'Enter') {
     event.preventDefault();
     const text = urlField.value;
@@ -224,6 +246,20 @@ bar.addEventListener('click', (event) => {
 });
 
 // ---------------------------------------------------------------------------------------------
+// Bookmark star: filled when the page is bookmarked; click (or Primary+D) to toggle.
+
+const bookmarkButton = document.getElementById('bookmark') as HTMLButtonElement;
+
+function renderBookmark(state: ShellState): void {
+  bookmarkButton.hidden = state.bookmarked === null;
+  bookmarkButton.textContent = state.bookmarked ? '★' : '☆';
+  bookmarkButton.classList.toggle('on', state.bookmarked === true);
+  bookmarkButton.title = state.bookmarked ? 'Remove bookmark' : 'Bookmark this page';
+}
+
+bookmarkButton.addEventListener('click', () => window.shell.toggleBookmark());
+
+// ---------------------------------------------------------------------------------------------
 // Ad blocker shield: requests blocked on this page; click (or Mod+B) to switch it for the site.
 
 const adblockButton = document.getElementById('adblock') as HTMLButtonElement;
@@ -341,6 +377,8 @@ const overview = new Overview(
   (workspaceId, tabId) => window.shell.overviewPick(workspaceId, tabId),
   (tabId, workspaceId, target) => window.shell.overviewMove(tabId, workspaceId, target),
   (tabId) => window.shell.overviewCloseTab(tabId),
+  (query) => window.shell.searchPages(query),
+  (url) => window.shell.openUrl(url),
 );
 window.shell.onOverviewUpdate((payload, tabId) => overview.update(payload, tabId));
 

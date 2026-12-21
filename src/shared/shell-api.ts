@@ -31,6 +31,8 @@ export interface ShellState {
   readonly workspace: { readonly index: number; readonly count: number };
   /** Shown in the middle of an empty workspace, e.g. "Empty workspace · ⌥T new tab"; else null. */
   readonly emptyHint: string | null;
+  /** Whether the focused tab's page is bookmarked; null where it can't be (lenta's pages, about:). */
+  readonly bookmarked: boolean | null;
   readonly columns: readonly MinimapColumn[];
 }
 
@@ -55,6 +57,13 @@ export interface OverviewPayload {
   readonly tabs: Readonly<Record<TabId, OverviewTab>>;
   /** Opened with Mod+/: start with the search field focused. */
   readonly startSearch: boolean;
+}
+
+/** A bookmark or history page found by an overview search. */
+export interface PageResult {
+  readonly url: string;
+  readonly title: string;
+  readonly bookmarked: boolean;
 }
 
 /** A tab drawn from its snapshot while the shell animates a workspace switch. */
@@ -200,6 +209,14 @@ export interface ShellApi {
   resetSitePermissions(origin: string): void;
   /** The shield in the top bar: switch the ad blocker off / on for the focused tab's site. */
   toggleAdblock(): void;
+  /** The star in the top bar: bookmark the focused tab's page, or remove the bookmark. */
+  toggleBookmark(): void;
+  /** Bookmarks and history pages matching an overview search, not open in a tab. */
+  searchPages(query: string): Promise<PageResult[]>;
+  /** What to add after text typed into the address bar (from history), or ''. */
+  completeUrl(typed: string): Promise<string>;
+  /** Opens a found page in a new column. */
+  openUrl(url: string): void;
   /** Load what the user typed into the focused tab. */
   navigate(text: string): void;
   /** User left the URL field (Escape): give keyboard focus back to the focused tab. */

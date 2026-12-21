@@ -45,7 +45,9 @@ export type Action =
   | 'move-column-to-workspace-down'
   | 'move-column-to-workspace-up'
   | 'move-workspace-down'
-  | 'move-workspace-up';
+  | 'move-workspace-up'
+  | 'toggle-bookmark'
+  | 'clear-history';
 
 /** `focus-workspace-3` → { kind: 'focus', number: 3 }; undefined for other actions. */
 export function workspaceNumberAction(action: Action): { kind: 'focus' | 'move'; number: number } | undefined {
@@ -122,6 +124,7 @@ export const BINDINGS: readonly Binding[] = [
   { code: 'BracketRight', mods: ['mod'], action: 'forward' },
   { code: 'KeyR', mods: ['mod', 'shift'], action: 'reload' },
   { code: 'KeyB', mods: ['mod'], action: 'toggle-adblock-for-site' },
+  { code: 'KeyD', mods: ['primary'], action: 'toggle-bookmark' },
 
   // Workspaces, as in niri. Mod+Ctrl+letter would also swallow AltGr+letter on Windows (some
   // layouts type characters with it), so those niri keys are macOS only; Page_Down/Up are safe.

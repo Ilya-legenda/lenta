@@ -21,6 +21,10 @@ export interface Config {
   readonly adblock: boolean;
   /** A two-finger sideways swipe scrolls the strip where the page can't scroll sideways (else only with Mod). */
   readonly swipeStrip: boolean;
+  /** Remember visited pages (for search and address completion). */
+  readonly historyEnabled: boolean;
+  /** Forget pages not visited for this many days. */
+  readonly historyKeepDays: number;
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -34,6 +38,8 @@ export const DEFAULT_CONFIG: Config = {
   binds: BINDINGS,
   adblock: true,
   swipeStrip: true,
+  historyEnabled: true,
+  historyKeepDays: 90,
 };
 
 export interface ConfigResult {
@@ -80,6 +86,13 @@ export function parseConfig(raw: unknown): ConfigResult {
     else invalid('swipeStrip', '#true or #false');
   }
 
+  let historyEnabled = DEFAULT_CONFIG.historyEnabled;
+  if (raw['historyEnabled'] !== undefined) {
+    if (typeof raw['historyEnabled'] === 'boolean') historyEnabled = raw['historyEnabled'];
+    else invalid('historyEnabled', '#true or #false');
+  }
+  const historyKeepDays = intInRange(raw, 'historyKeepDays', 1, 3650, DEFAULT_CONFIG.historyKeepDays, invalid);
+
   let searchUrl = DEFAULT_CONFIG.searchUrl;
   if (raw['searchUrl'] !== undefined) {
     const value = raw['searchUrl'];
@@ -102,7 +115,7 @@ export function parseConfig(raw: unknown): ConfigResult {
     else invalid('defaultWidth', 'a fraction in (0, 1] like "1/2" or 0.5');
   }
 
-  return { config: { mod, gap, widthPresets, defaultWidthIndex, searchUrl, animationMs, discardAfterMinutes, binds: DEFAULT_CONFIG.binds, adblock, swipeStrip }, warnings };
+  return { config: { mod, gap, widthPresets, defaultWidthIndex, searchUrl, animationMs, discardAfterMinutes, binds: DEFAULT_CONFIG.binds, adblock, swipeStrip, historyEnabled, historyKeepDays }, warnings };
 }
 
 /** Accepts 0.5, "0.5" or "1/2"; returns a fraction in (0, 1] or undefined. */

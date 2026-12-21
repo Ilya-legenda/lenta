@@ -48,6 +48,25 @@ body {
   border-color: var(--accent);
 }
 
+#bookmark {
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+#bookmark.on {
+  color: #e0af68;
+}
+
+#bookmark[hidden] {
+  display: none;
+}
+
 #adblock {
   display: flex;
   align-items: center;
@@ -491,6 +510,58 @@ body {
   color: var(--fg);
   font: inherit;
   outline: none;
+}
+
+/* Bookmarks and history pages found by the search, under the field. */
+.ov-results {
+  position: absolute;
+  z-index: 1;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100% - 32px));
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--field-bg);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 40%);
+}
+
+.ov-results[hidden] {
+  display: none;
+}
+
+.ov-result {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 6px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ov-result.selected {
+  background: var(--bg);
+  outline: 1px solid var(--accent);
+}
+
+.ov-result-icon {
+  flex: none;
+  width: 1em;
+  color: var(--muted);
+}
+
+.ov-result-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--fg);
+}
+
+.ov-result-url {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .ov-search[hidden] {

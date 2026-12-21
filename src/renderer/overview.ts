@@ -1,6 +1,6 @@
 import * as layout from '../core/layout/index.ts';
 import type { DropTarget, Layout, TabId, TabRect, WorkspaceId, WorkspacesState } from '../core/layout/index.ts';
-import type { OverviewPayload } from '../shared/shell-api.ts';
+import type { OverviewPayload, PageResult } from '../shared/shell-api.ts';
 import { matchesQuery } from './tab-search.ts';
 
 const PADDING = 32;
@@ -50,6 +50,15 @@ export class Overview {
   #query = '';
   readonly #onMove: (tabId: TabId, workspaceId: WorkspaceId, target: DropTarget) => void;
   readonly #onCloseTab: (tabId: TabId) => void;
+  readonly #searchPages: (query: string) => Promise<PageResult[]>;
+  readonly #openUrl: (url: string) => void;
+  /** Bookmarks and history pages found by the search, listed under the field. */
+  readonly #results: HTMLElement;
+  #pages: PageResult[] = [];
+  /** The selected page in that list; undefined while a tile is selected. */
+  #pageIndex: number | undefined;
+  /** Ignores answers to searches typed over since. */
+  #searchToken = 0;
   /** A tile pressed with the left button: a click, or a drag once it moves. */
   #press:
     | { readonly tabId: TabId; readonly tile: HTMLElement; readonly x: number; readonly y: number; dragging: boolean; drop: { workspaceId: WorkspaceId; target: DropTarget } | undefined }
@@ -62,6 +71,8 @@ export class Overview {
     onPick: (workspaceId: WorkspaceId, tabId: TabId | null) => void,
     onMove: (tabId: TabId, workspaceId: WorkspaceId, target: DropTarget) => void,
     onCloseTab: (tabId: TabId) => void,
+    searchPages: (query: string) => Promise<PageResult[]>,
+    openUrl: (url: string) => void,
   ) {
     this.#root = root;
     this.#strip = root.querySelector<HTMLElement>('.ov-strip')!;
@@ -71,6 +82,12 @@ export class Overview {
     this.#onPick = onPick;
     this.#onMove = onMove;
     this.#onCloseTab = onCloseTab;
+    this.#searchPages = searchPages;
+    this.#openUrl = openUrl;
+    this.#results = document.createElement('div');
+    this.#results.className = 'ov-results';
+    this.#results.hidden = true;
+    root.append(this.#results);
     this.#marker = document.createElement('div');
     this.#marker.className = 'ov-marker';
     this.#root.addEventListener('pointermove', (event) => this.#dragMove(event));
@@ -138,13 +155,17 @@ export class Overview {
     this.#search.select();
   }
 
-  /** Zooms back in on the selection (or where it started if `cancel`), then picks it. */
-  close(cancel = false): void {
+  /**
+   * Zooms back in on the selection (or where it started if `cancel`), then picks it; with
+   * `openUrl`, opens that page in a new column once back.
+   */
+  close(cancel = false, openUrl?: string): void {
     const payload = this.#payload;
     if (!payload || this.#closing) return;
     this.#closing = true;
     this.#search.blur();
     this.#search.hidden = true;
+    this.#showPages([]);
     const target = cancel ? payload.workspaces : this.#selection!;
     const workspaceId = activeId(target);
     const id = layout.focusedTabId(layout.activeLayout(target)) ?? null;
@@ -159,6 +180,7 @@ export class Overview {
       this.#payload = this.#selection = undefined;
       this.#rows = [];
       this.#onPick(workspaceId, id);
+      if (openUrl !== undefined) this.#openUrl(openUrl);
     }, payload.animationMs + 20);
   }
 
@@ -213,7 +235,9 @@ export class Overview {
       return true;
     }
     if (event.key === 'Enter') {
-      if (this.#matches().includes(this.#selectedTab() ?? '')) this.close();
+      const page = this.#pageIndex === undefined ? undefined : this.#pages[this.#pageIndex];
+      if (page) this.close(true, page.url);
+      else if (this.#matches().includes(this.#selectedTab() ?? '')) this.close();
       return true;
     }
     if (event.key === 'Escape') {
@@ -252,15 +276,70 @@ export class Overview {
     if (this.#selection && matches.length > 0 && (selected === undefined || !matching.has(selected))) {
       this.#select(layout.focusTabAnywhere(this.#selection, matches[0]!));
     }
+    // Bookmarks and history pages not open in a tab, listed under the field.
+    const token = ++this.#searchToken;
+    if (!searching) {
+      this.#showPages([]);
+      return;
+    }
+    void this.#searchPages(query).then((pages) => {
+      if (token !== this.#searchToken || !this.isOpen || this.#closing) return;
+      this.#showPages(pages);
+      // No open tab matches: start on the first page found, so Enter opens it.
+      if (matches.length === 0 && pages.length > 0) this.#selectPage(0);
+    });
+  }
+
+  #showPages(pages: PageResult[]): void {
+    this.#pages = pages;
+    this.#pageIndex = undefined;
+    this.#results.hidden = pages.length === 0;
+    this.#results.replaceChildren(
+      ...pages.map((page, index) => {
+        const row = document.createElement('div');
+        row.className = 'ov-result';
+        const icon = document.createElement('span');
+        icon.className = 'ov-result-icon';
+        icon.textContent = page.bookmarked ? '★' : '↺';
+        const title = document.createElement('span');
+        title.className = 'ov-result-title';
+        title.textContent = page.title || hostOf(page.url) || page.url;
+        const url = document.createElement('span');
+        url.className = 'ov-result-url';
+        url.textContent = page.url.replace(/^https?:\/\//, '');
+        row.append(icon, title, url);
+        row.addEventListener('mousedown', (event) => event.preventDefault()); // keep the search field focused
+        row.addEventListener('click', () => !this.#closing && this.close(true, page.url));
+        row.addEventListener('mouseenter', () => this.#selectPage(index));
+        return row;
+      }),
+    );
+  }
+
+  /** Selects a page in the list (no tile selected meanwhile). */
+  #selectPage(index: number): void {
+    this.#pageIndex = index;
+    [...this.#results.children].forEach((row, i) => row.classList.toggle('selected', i === index));
+    for (const tile of this.#tiles.values()) tile.classList.remove('selected');
+    this.#title.textContent = this.#pages[index]?.title ?? '';
+    this.#url.textContent = this.#pages[index]?.url ?? '';
   }
 
   /** Moves the selection to the previous / next matching tab, wrapping around. */
+  /** Moves the selection to the previous / next match, wrapping around: open tabs first, then the pages found. */
   #step(direction: 1 | -1): void {
     const matches = this.#matches();
-    if (!this.#selection || matches.length === 0) return;
-    const current = matches.indexOf(this.#selectedTab() ?? '');
-    const next = current === -1 ? (direction > 0 ? 0 : matches.length - 1) : (current + direction + matches.length) % matches.length;
-    this.#select(layout.focusTabAnywhere(this.#selection, matches[next]!));
+    const total = matches.length + this.#pages.length;
+    if (!this.#selection || total === 0) return;
+    const current = this.#pageIndex !== undefined ? matches.length + this.#pageIndex : matches.indexOf(this.#selectedTab() ?? '');
+    const next = current === -1 ? (direction > 0 ? 0 : total - 1) : (current + direction + total) % total;
+    if (next < matches.length) {
+      this.#pageIndex = undefined;
+      [...this.#results.children].forEach((row) => row.classList.remove('selected'));
+      this.#select(layout.focusTabAnywhere(this.#selection, matches[next]!));
+    } else {
+      this.#selectPage(next - matches.length);
+    }
   }
 
   #render(payload: OverviewPayload): void {

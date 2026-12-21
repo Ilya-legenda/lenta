@@ -31,14 +31,14 @@ describe('missingNewBinds', () => {
     // Older actions the user left out were removed on purpose: never offered.
     assert.ok(!actions.has('close-tab'));
     assert.ok(!actions.has('zoom-in'));
-    assert.equal(summary, 'workspaces (⌥U, ⌥I, …), ad blocker (⌥B), mouse wheel (⌥Wheel↓, ⌥Wheel↑, …)');
-    assert.equal(missingNewBinds(oldBinds, 'alt', 'darwin', none).names, 'workspaces, ad blocker, mouse wheel');
+    assert.equal(summary, 'workspaces (⌥U, ⌥I, …), ad blocker (⌥B), bookmarks (⌘D), mouse wheel (⌥Wheel↓, ⌥Wheel↑, …)');
+    assert.equal(missingNewBinds(oldBinds, 'alt', 'darwin', none).names, 'workspaces, ad blocker, bookmarks, mouse wheel');
   });
 
   it('follows the platform: no Mod+Ctrl+letter outside macOS', () => {
     const { binds, summary } = missingNewBinds(oldBinds, 'alt', 'win32', none);
     assert.ok(binds.every((b) => !b.mods.includes('ctrl') || b.code.startsWith('Page') || b.code.startsWith('Wheel')));
-    assert.equal(summary, 'workspaces (Alt+U, Alt+I, …), ad blocker (Alt+B), mouse wheel (Alt+Wheel↓, Alt+Wheel↑, …)');
+    assert.equal(summary, 'workspaces (Alt+U, Alt+I, …), ad blocker (Alt+B), bookmarks (Ctrl+D), mouse wheel (Alt+Wheel↓, Alt+Wheel↑, …)');
   });
 
   it('skips actions the user already binds, and keys the user already uses', () => {
@@ -82,7 +82,7 @@ describe('appendBinds', () => {
     assert.ok(next.startsWith(`// mine\ninput { mod-key "Alt"; }\n\nbinds {\n    Mod+H { focus-column-left; }`));
     assert.ok(next.endsWith('    Mod+Ctrl+Shift+WheelScrollUp { move-column-left; }\n}\n\ntabs { discard-after-minutes 5; }\n'));
     assert.match(next, /^ {4}Mod\+WheelScrollDown cooldown-ms=150 \{ focus-workspace-down; \}$/m);
-    assert.match(next, /\n {4}Primary\+F \{ find; \}\n\n {4}\/\/ Added by lenta 0\.4\.0: workspaces, ad blocker\n {4}Mod\+B \{ toggle-adblock-for-site; \}\n {4}Mod\+U \{ focus-workspace-down; \}\n/);
+    assert.match(next, /\n {4}Primary\+F \{ find; \}\n\n {4}\/\/ Added by lenta 0\.4\.0: workspaces, ad blocker\n {4}Mod\+B \{ toggle-adblock-for-site; \}\n {4}Primary\+D \{ toggle-bookmark; \}\n {4}Mod\+U \{ focus-workspace-down; \}\n/);
     const { config, errors } = parseConfigKdl(next);
     assert.deepEqual(errors, []);
     assert.equal(config.discardAfterMinutes, 5);
