@@ -1,5 +1,5 @@
 import * as layout from '../core/layout/index.ts';
-import type { Layout, TabId, TabRect, WorkspaceId, WorkspacesState } from '../core/layout/index.ts';
+import type { DropTarget, Layout, TabId, TabRect, WorkspaceId, WorkspacesState } from '../core/layout/index.ts';
 import type { OverviewPayload } from '../shared/shell-api.ts';
 import { matchesQuery } from './tab-search.ts';
 
@@ -8,6 +8,11 @@ const MIN_SCALE = 0.1;
 const MAX_SCALE = 0.5;
 /** Space between workspaces, in unscaled px (like niri's overview, they read as separate rows). */
 const ROW_GAP = 96;
+/** A press on a tile becomes a drag once the pointer moves this far (else it's a click). */
+const DRAG_THRESHOLD_PX = 5;
+/** Dragging within this distance of the overview's edges pans it that way. */
+const DRAG_EDGE_PX = 40;
+const DRAG_EDGE_SPEED_PX = 12;
 /** Same curve as the main-process animator (easeOutCubic). */
 const EASING = 'cubic-bezier(0.215, 0.61, 0.355, 1)';
 
@@ -43,14 +48,34 @@ export class Overview {
   #closing = false;
   /** Search query; tiles that don't match are dimmed and skipped by the arrows. */
   #query = '';
+  readonly #onMove: (tabId: TabId, workspaceId: WorkspaceId, target: DropTarget) => void;
+  readonly #onCloseTab: (tabId: TabId) => void;
+  /** A tile pressed with the left button: a click, or a drag once it moves. */
+  #press:
+    | { readonly tabId: TabId; readonly tile: HTMLElement; readonly x: number; readonly y: number; dragging: boolean; drop: { workspaceId: WorkspaceId; target: DropTarget } | undefined }
+    | undefined;
+  /** Where a dragged tile would land: a bar in a gap (strip coordinates). */
+  readonly #marker: HTMLElement;
 
-  constructor(root: HTMLElement, onPick: (workspaceId: WorkspaceId, tabId: TabId | null) => void) {
+  constructor(
+    root: HTMLElement,
+    onPick: (workspaceId: WorkspaceId, tabId: TabId | null) => void,
+    onMove: (tabId: TabId, workspaceId: WorkspaceId, target: DropTarget) => void,
+    onCloseTab: (tabId: TabId) => void,
+  ) {
     this.#root = root;
     this.#strip = root.querySelector<HTMLElement>('.ov-strip')!;
     this.#title = root.querySelector<HTMLElement>('.ov-title')!;
     this.#url = root.querySelector<HTMLElement>('.ov-url')!;
     this.#search = root.querySelector<HTMLInputElement>('.ov-search')!;
     this.#onPick = onPick;
+    this.#onMove = onMove;
+    this.#onCloseTab = onCloseTab;
+    this.#marker = document.createElement('div');
+    this.#marker.className = 'ov-marker';
+    this.#root.addEventListener('pointermove', (event) => this.#dragMove(event));
+    this.#root.addEventListener('pointerup', (event) => this.#release(event));
+    this.#root.addEventListener('pointercancel', () => this.#endPress());
     this.#search.addEventListener('input', () => this.#setQuery(this.#search.value));
     window.addEventListener('resize', () => {
       if (this.isOpen && !this.#closing) this.#fit(false);
@@ -85,6 +110,26 @@ export class Overview {
     if (payload.startSearch) this.startSearch();
   }
 
+  /**
+   * Redraws with new workspaces (a tile moved or closed) where the overview is, without zooming:
+   * `tabId` becomes the selection (or the current one stays, if it still exists).
+   */
+  update(payload: OverviewPayload, tabId: TabId | null): void {
+    if (!this.#payload || this.#closing) return;
+    const keep = tabId ?? this.#selectedTab();
+    this.#payload = payload;
+    const rowH = payload.viewportH + ROW_GAP;
+    this.#rows = payload.workspaces.workspaces.map((ws, index) => ({
+      id: ws.id,
+      y: index * rowH,
+      layout: layout.computeLayout(ws.layout, payload.viewportW, payload.viewportH, payload.gap),
+    }));
+    this.#render(payload);
+    const exists = keep !== undefined && layout.findTabWorkspace(payload.workspaces, keep) !== undefined;
+    this.#setQuery(this.#query);
+    this.#select(exists ? layout.focusTabAnywhere(payload.workspaces, keep) : payload.workspaces);
+  }
+
   /** Shows the search field and puts the cursor in it (Mod+/, or `/` inside the overview). */
   startSearch(): void {
     if (!this.isOpen || this.#closing) return;
@@ -107,6 +152,7 @@ export class Overview {
     this.#setTransform(-scrollOffset, -this.#rowY(workspaceId), 1, true);
     setTimeout(() => {
       this.#root.hidden = true;
+      this.#endPress();
       this.#strip.replaceChildren();
       this.#tiles.clear();
       this.#empties.clear();
@@ -264,9 +310,87 @@ export class Overview {
       placeholder.textContent = hostOf(info?.url ?? '') || info?.title || 'New tab';
       tile.append(placeholder);
     }
-    tile.addEventListener('click', () => this.#pick((state) => layout.focusTabAnywhere(state, rect.tabId)));
+    tile.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || this.#closing) return;
+      event.preventDefault();
+      try {
+        this.#root.setPointerCapture(event.pointerId); // keep getting moves outside the tile
+      } catch {
+        // the pointer is already gone: the release still arrives on the root
+      }
+      this.#press = { tabId: rect.tabId, tile, x: event.clientX, y: event.clientY, dragging: false, drop: undefined };
+    });
+    // Middle click closes the tab, as on tabs in other browsers.
+    tile.addEventListener('auxclick', (event) => {
+      if (event.button === 1 && !this.#closing) this.#onCloseTab(rect.tabId);
+    });
+    tile.addEventListener('mousedown', (event) => {
+      if (event.button === 1) event.preventDefault(); // no autoscroll
+    });
     this.#tiles.set(rect.tabId, tile);
     return tile;
+  }
+
+  /** A pressed tile follows the pointer once it moved a little; the marker shows where it would land. */
+  #dragMove(event: PointerEvent): void {
+    const press = this.#press;
+    const payload = this.#payload;
+    if (!press || !payload) return;
+    const dx = event.clientX - press.x;
+    const dy = event.clientY - press.y;
+    if (!press.dragging) {
+      if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+      press.dragging = true;
+      press.tile.classList.add('dragging');
+      this.#strip.append(this.#marker);
+    }
+    // Near an edge: pan that way, to reach workspaces and columns out of sight.
+    const box = this.#root.getBoundingClientRect();
+    const { areaH } = this.#area();
+    const panX = event.clientX - box.left < DRAG_EDGE_PX ? 1 : box.right - event.clientX < DRAG_EDGE_PX ? -1 : 0;
+    const panY = event.clientY - box.top < DRAG_EDGE_PX ? 1 : box.top + areaH - event.clientY < DRAG_EDGE_PX ? -1 : 0;
+    if (panX !== 0 || panY !== 0) {
+      this.#tx = this.#clampPan(this.#tx + panX * DRAG_EDGE_SPEED_PX, 'x');
+      this.#ty = this.#clampPan(this.#ty + panY * DRAG_EDGE_SPEED_PX, 'y');
+      this.#setTransform(this.#tx, this.#ty, this.#scale, false);
+    }
+    press.tile.style.transform = `translate(${dx / this.#scale}px, ${dy / this.#scale}px)`;
+
+    // The workspace row and the spot within it under the pointer, in strip coordinates.
+    const x = (event.clientX - box.left - this.#tx) / this.#scale;
+    const y = (event.clientY - box.top - this.#ty) / this.#scale;
+    const rowH = payload.viewportH + ROW_GAP;
+    const row = this.#rows[Math.min(this.#rows.length - 1, Math.max(0, Math.floor((y + ROW_GAP / 2) / rowH)))]!;
+    for (const [id, empty] of this.#empties) empty.classList.toggle('drop', id === row.id);
+    if (row.layout.tabs.length === 0) {
+      press.drop = { workspaceId: row.id, target: { kind: 'column', index: 0 } };
+      this.#marker.hidden = true;
+      return;
+    }
+    const target = layout.dropTarget(row.layout, x, y - row.y);
+    press.drop = { workspaceId: row.id, target };
+    const marker = layout.dropMarker(row.layout, target, payload.viewportH, payload.gap, 6 / this.#scale);
+    this.#marker.hidden = false;
+    Object.assign(this.#marker.style, { left: `${marker.x}px`, top: `${row.y + marker.y}px`, width: `${marker.width}px`, height: `${marker.height}px` });
+  }
+
+  /** Releasing a tile: drop it where the marker was, or (it never moved) pick it like a click. */
+  #release(event: PointerEvent): void {
+    const press = this.#press;
+    if (!press || event.button !== 0) return;
+    this.#endPress();
+    if (!press.dragging) this.#pick((state) => layout.focusTabAnywhere(state, press.tabId));
+    else if (press.drop) this.#onMove(press.tabId, press.drop.workspaceId, press.drop.target);
+  }
+
+  #endPress(): void {
+    const press = this.#press;
+    this.#press = undefined;
+    if (!press) return;
+    press.tile.classList.remove('dragging');
+    press.tile.style.transform = '';
+    this.#marker.remove();
+    for (const empty of this.#empties.values()) empty.classList.remove('drop');
   }
 
   /** A click: select, then zoom in on it. */

@@ -443,6 +443,27 @@ body {
   outline-offset: calc(3px / var(--ov-scale, 1));
 }
 
+.ov-empty.drop {
+  border-color: var(--accent);
+  border-style: solid;
+}
+
+/* A tile being dragged: above the others, a little see-through. */
+.ov-tile.dragging {
+  z-index: 2;
+  opacity: 0.85;
+  cursor: grabbing;
+}
+
+/* Where a dragged tile would land. */
+.ov-marker {
+  position: absolute;
+  z-index: 1;
+  border-radius: calc(2px / var(--ov-scale, 1));
+  background: var(--accent);
+  pointer-events: none;
+}
+
 .ov-empty.dim {
   opacity: 0.3;
 }

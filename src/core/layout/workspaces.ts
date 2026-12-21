@@ -1,4 +1,5 @@
-import { closeTab, createLayout, findTab, focusDown, focusTab, focusUp, type LayoutOptions } from './operations.ts';
+import { moveTab, type DropTarget } from './drop.ts';
+import { closeTab, createLayout, findTab, focusDown, focusTab, focusUp, insertTab, type LayoutOptions } from './operations.ts';
 import { restoreLayout, type ColumnSpec } from './restore.ts';
 import type { LayoutState, TabId } from './types.ts';
 
@@ -171,6 +172,33 @@ function swapActiveWorkspace(state: WorkspacesState, delta: number): WorkspacesS
   const workspaces = [...state.workspaces];
   [workspaces[from], workspaces[to]] = [workspaces[to]!, workspaces[from]!];
   return { ...state, workspaces, active: to };
+}
+
+/**
+ * Moves `tabId` to `target` on the workspace `workspaceId` (a drag in the overview) and focuses
+ * it there; the active workspace stays the same. Like `moveTab`, a tab alone in its column takes
+ * the column along, one taken out of a stack gets the default width. A workspace left empty
+ * disappears (unless active); dropping onto the trailing empty one makes a new one below it.
+ */
+export function moveTabToWorkspace(state: WorkspacesState, tabId: TabId, workspaceId: WorkspaceId, target: DropTarget): WorkspacesState {
+  const from = findTabWorkspace(state, tabId);
+  const to = state.workspaces.findIndex((ws) => ws.id === workspaceId);
+  if (from === undefined || to === -1) return state;
+  if (from === to) return updateTabWorkspace(state, tabId, (layout) => moveTab(layout, tabId, target));
+
+  const source = state.workspaces[from]!.layout;
+  const pos = findTab(source, tabId)!;
+  const column = source.columns[pos.column]!;
+  const alone = column.tabs.length === 1;
+  const dest = state.workspaces[to]!.layout;
+  const stackWith = target.kind === 'stack' ? dest.columns[target.column]?.tabs[0] : undefined;
+  const placed = insertTab(dest, tabId, {
+    column: target.kind === 'column' ? target.index : dest.columns.length,
+    ...(stackWith !== undefined && target.kind === 'stack' ? { stackWith, row: target.row } : {}),
+    ...(alone ? { widthIndex: column.widthIndex, maximized: column.maximized } : {}),
+  });
+  const workspaces = replaceLayout(replaceLayout(state.workspaces, from, closeTab(source, tabId)), to, placed);
+  return normalize(workspaces, state.workspaces[state.active]!.id, state.nextId);
 }
 
 // ---------------------------------------------------------------------------------------------

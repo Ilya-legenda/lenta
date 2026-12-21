@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/constants.ts';
 import { listenForWheel } from './wheel.ts';
+import type { TabId } from '../core/layout/index.ts';
 import type { Bar, DownloadInfo, FindResult, OverviewPayload, ScreenRect, ShellApi, ShellState, WorkspaceSwitchPayload } from '../shared/shell-api.ts';
 
 const api: ShellApi = {
@@ -35,6 +36,15 @@ const api: ShellApi = {
   },
   onOverviewSearch(listener) {
     ipcRenderer.on(IPC.overviewSearch, () => listener());
+  },
+  onOverviewUpdate(listener) {
+    ipcRenderer.on(IPC.overviewUpdate, (_event, payload: OverviewPayload, tabId: TabId | null) => listener(payload, tabId));
+  },
+  overviewMove(tabId, workspaceId, target) {
+    ipcRenderer.send(IPC.overviewMove, tabId, workspaceId, target);
+  },
+  overviewCloseTab(tabId) {
+    ipcRenderer.send(IPC.overviewCloseTab, tabId);
   },
   overviewPick(workspaceId, tabId) {
     ipcRenderer.send(IPC.overviewPick, workspaceId, tabId);

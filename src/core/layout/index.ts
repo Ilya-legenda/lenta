@@ -46,6 +46,7 @@ export {
   moveColumnToWorkspace,
   moveColumnToWorkspaceDown,
   moveColumnToWorkspaceUp,
+  moveTabToWorkspace,
   moveWorkspaceDown,
   moveWorkspaceUp,
   restoreWorkspaces,

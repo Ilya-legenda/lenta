@@ -21,6 +21,7 @@ import {
   moveColumnToWorkspace,
   moveColumnToWorkspaceDown,
   moveColumnToWorkspaceUp,
+  moveTabToWorkspace,
   moveWorkspaceDown,
   moveWorkspaceUp,
   restoreWorkspaces,
@@ -301,5 +302,56 @@ describe('restoreWorkspaces', () => {
         ),
       /duplicate tab id: a/,
     );
+  });
+});
+
+describe('moveTabToWorkspace (a drag in the overview)', () => {
+  it('moves a lone tab, column and width along, to another workspace as a column', () => {
+    let s = threeDeep(); // ws0: a b, ws1: c (active)
+    s = updateActive(s, cycleWidth); // c at 2/3
+    s = focusWorkspaceUp(s); // active: ws0
+    s = moveTabToWorkspace(s, 'c', s.workspaces[0]!.id, { kind: 'column', index: 0 });
+    assert.deepEqual(shape(s), ['*', [['c'], ['a'], ['b']], []], "c's workspace emptied and wasn't active: gone");
+    assert.equal(s.workspaces[0]!.layout.columns[0]!.widthIndex, 2);
+    assert.equal(focusedTabId(activeLayout(s)), 'c');
+  });
+
+  it('stacks a tab into a column on another workspace and focuses it there; the active one stays', () => {
+    let s = threeDeep(); // ws0: a b, ws1: c (active)
+    s = moveTabToWorkspace(s, 'a', s.workspaces[1]!.id, { kind: 'stack', column: 0, row: 1 });
+    assert.deepEqual(shape(s), [[['b']], '*', [['c', 'a']], []]);
+    assert.equal(focusedTabId(activeLayout(s)), 'a');
+  });
+
+  it('takes a tab out of a stack at the default width', () => {
+    let s = open(createWorkspaces(), 'a', 'b');
+    s = updateActive(s, focusLeft);
+    s = updateActive(s, consumeIntoColumn); // a+b
+    s = updateActive(s, cycleWidth);
+    s = moveTabToWorkspace(s, 'b', s.workspaces[1]!.id, { kind: 'column', index: 0 });
+    assert.deepEqual(shape(s), ['*', [['a']], [['b']], []]);
+    assert.equal(s.workspaces[1]!.layout.columns[0]!.widthIndex, s.workspaces[1]!.layout.defaultWidthIndex);
+  });
+
+  it('dropping onto the trailing empty workspace makes a new one below it', () => {
+    let s = open(createWorkspaces(), 'a', 'b');
+    s = moveTabToWorkspace(s, 'b', s.workspaces[1]!.id, { kind: 'column', index: 0 });
+    assert.deepEqual(shape(s), ['*', [['a']], [['b']], []]);
+  });
+
+  it('removes a workspace the move emptied, unless it is the active one', () => {
+    let s = threeDeep(); // ws0: a b, ws1: c (active)
+    s = moveTabToWorkspace(s, 'c', s.workspaces[0]!.id, { kind: 'column', index: 2 });
+    assert.deepEqual(shape(s), [[['a'], ['b'], ['c']], '*', []], 'the active one stays, empty');
+    s = focusWorkspaceUp(open(focusWorkspaceDown(threeDeep()), 'd')); // ws0: a b, ws1: c (active), ws2: d
+    s = moveTabToWorkspace(s, 'd', s.workspaces[0]!.id, { kind: 'column', index: 0 });
+    assert.deepEqual(shape(s), [[['d'], ['a'], ['b']], '*', [['c']], []]);
+  });
+
+  it('moves within a workspace like moveTab, and ignores unknown tabs and workspaces', () => {
+    const s = threeDeep();
+    assert.deepEqual(shape(moveTabToWorkspace(s, 'b', s.workspaces[0]!.id, { kind: 'column', index: 0 })), [[['b'], ['a']], '*', [['c']], []]);
+    assert.equal(moveTabToWorkspace(s, 'zz', s.workspaces[0]!.id, { kind: 'column', index: 0 }), s);
+    assert.equal(moveTabToWorkspace(s, 'a', 999, { kind: 'column', index: 0 }), s);
   });
 });

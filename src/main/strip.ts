@@ -236,6 +236,12 @@ export class Strip {
     shell.ipc.on(IPC.navigate, (_event, text: string) => this.#navigate(text));
     shell.ipc.on(IPC.cancelEdit, () => this.#focusWebContents());
     shell.ipc.on(IPC.overviewPick, (_event, workspaceId: WorkspaceId, tabId: TabId | null) => this.#closeOverview(workspaceId, tabId));
+    shell.ipc.on(IPC.overviewMove, (_event, tabId: unknown, workspaceId: unknown, target: unknown) => {
+      if (typeof tabId === 'string' && typeof workspaceId === 'number' && isDropTarget(target)) this.#overviewMove(tabId, workspaceId, target);
+    });
+    shell.ipc.on(IPC.overviewCloseTab, (_event, tabId: unknown) => {
+      if (typeof tabId === 'string') this.#overviewCloseTab(tabId);
+    });
     shell.ipc.on(IPC.permissionDecision, (_event, id: number, choice: PermissionChoice) => this.#decide(id, choice));
     shell.ipc.on(IPC.noticeAnswer, (_event, id: number, choice: NoticeChoice) => this.#answerNotice(id, choice));
     shell.ipc.on(IPC.sitePermissionsReset, (_event, origin: string) => {
@@ -964,12 +970,17 @@ export class Strip {
     this.#syncBar(); // no bar over the overview
     this.#applyFrame(this.#animator.value); // hides every view and the ring
     this.#win.webContents.focus();
+    this.#win.webContents.send(IPC.overviewOpen, this.#overviewPayload(startSearch));
+  }
+
+  /** Everything the shell needs to draw the overview: every workspace, with each tab's snapshot. */
+  #overviewPayload(startSearch: boolean): OverviewPayload {
     const { width, height } = this.#viewport();
     const tabs: Record<TabId, OverviewTab> = {};
     for (const [id, tab] of this.#tabs) {
       tabs[id] = { title: this.#tabTitle(tab), url: this.#tabUrl(tab), snapshot: this.#snapshots.get(id) };
     }
-    const payload: OverviewPayload = {
+    return {
       workspaces: this.#workspaces,
       viewportW: width,
       viewportH: height,
@@ -979,7 +990,24 @@ export class Strip {
       tabs,
       startSearch,
     };
-    this.#win.webContents.send(IPC.overviewOpen, payload);
+  }
+
+  /** A tile dragged in the overview: move the tab there, and redraw the overview with it selected. */
+  #overviewMove(tabId: TabId, workspaceId: WorkspaceId, target: layout.DropTarget): void {
+    if (!this.#overview) return;
+    const next = layout.moveTabToWorkspace(this.#workspaces, tabId, workspaceId, target);
+    if (next === this.#workspaces) return;
+    this.#workspaces = next;
+    this.onSessionChange?.();
+    this.#win.webContents.send(IPC.overviewUpdate, this.#overviewPayload(false), tabId);
+  }
+
+  /** A tile middle-clicked in the overview: close it (not the last tab of all) and redraw. */
+  #overviewCloseTab(tabId: TabId): void {
+    if (!this.#overview || !this.#tabs.has(tabId) || this.#tabs.size <= 1) return;
+    this.#removeTab(tabId);
+    this.#win.webContents.focus(); // the overview keeps the keyboard
+    this.#win.webContents.send(IPC.overviewUpdate, this.#overviewPayload(false), null);
   }
 
   /** The shell already animated the zoom-in onto `id`: jump there and bring live views back. */
@@ -1443,6 +1471,13 @@ export class Strip {
       if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
     }
   }
+}
+
+function isDropTarget(value: unknown): value is layout.DropTarget {
+  if (typeof value !== 'object' || value === null) return false;
+  const v = value as Record<string, unknown>;
+  const index = (n: unknown): boolean => typeof n === 'number' && Number.isInteger(n) && n >= 0;
+  return (v['kind'] === 'column' && index(v['index'])) || (v['kind'] === 'stack' && index(v['column']) && index(v['row']));
 }
 
 /** A wheel event from a preload (preload/wheel.ts), checked field by field. */

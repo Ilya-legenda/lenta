@@ -86,7 +86,14 @@ test/ or *.test.ts next to the layout module.
   copy of `WorkspacesState` run through the same engine (h/l = focusLeft/Right, j/k =
   `focusTabOrWorkspaceDown/Up`, PageUp/Down = workspace), panning on both axes. Tab search
   matches across all workspaces. A pick sends `(workspaceId, tabId | null)`; main switches
-  without the slide (the zoom-in already lands on that row).
+  without the slide (the zoom-in already lands on that row). **Dragging a tile** (pointer
+  captured on the overview root; > 5 px, else it's a pick) shows core `dropTarget` /
+  `dropMarker` for the row under the pointer (an empty row highlights as a whole = new
+  column there), pans at the edges, and on release sends `overviewMove(tabId, workspaceId,
+  target)`; main applies core `moveTabToWorkspace` (the active workspace stays; an emptied one
+  goes, dropping on the trailing one makes a new one) and answers `overviewUpdate` with a fresh
+  payload; `Overview.update` redraws in place with the moved tab selected. **Middle click** on a
+  tile → `overviewCloseTab` (not the last tab of all; the shell keeps keyboard focus).
 - Rects are in **strip coordinates**; the caller subtracts the (animated) scroll offset.
   The engine computes the *target* offset; animation toward it lives in `main/`.
 - **Minimal-scroll rule:** if the focused column is already fully visible, offset is unchanged;

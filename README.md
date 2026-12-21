@@ -164,7 +164,9 @@ space, goes to the search engine. `localhost:3000` is treated as an address.
 selection (`j` / `k` go on to the next workspace at the end of a column; `Page Down` / `Page Up`
 jump a workspace); `/` starts a search across all workspaces (or open it with `Mod+/`): tabs
 whose title or address don't match fade out, arrows and `Tab` step through the matches,
-`Escape` clears the search. `Enter`, a click or `Mod+O` zooms
+`Escape` clears the search. **Drag a tile** to move the tab: to another column, into a stack, or
+to another workspace (onto the empty one at the bottom for a new workspace); a bar shows where
+it lands, and dragging to an edge pans the overview. **Middle-click a tile** to close the tab. `Enter`, a click or `Mod+O` zooms
 in on the selected tab. `Escape` returns to the tab you started from.
 
 ## Configuration

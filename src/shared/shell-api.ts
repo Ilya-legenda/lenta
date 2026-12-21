@@ -1,4 +1,4 @@
-import type { TabId, WorkspaceId, WorkspacesState } from '../core/layout/index.ts';
+import type { DropTarget, TabId, WorkspaceId, WorkspacesState } from '../core/layout/index.ts';
 
 /** A rectangle in window content coordinates (CSS pixels of the shell page). */
 export interface ScreenRect {
@@ -161,6 +161,8 @@ export interface ShellApi {
   /** Keyboard focus is on the shell only to catch keys (empty workspace, a switch): not for editing. */
   onFocusShell(listener: () => void): void;
   onOverviewOpen(listener: (payload: OverviewPayload) => void): void;
+  /** The workspaces changed while the overview is open (a tile dragged or closed): redraw in place, selecting `tabId`. */
+  onOverviewUpdate(listener: (payload: OverviewPayload, tabId: TabId | null) => void): void;
   /** Main starts a workspace switch animation; it runs until `onWorkspaceSwitchEnd`. */
   onWorkspaceSwitch(listener: (payload: WorkspaceSwitchPayload) => void): void;
   /** The live views of the new workspace are back: drop the animation. */
@@ -174,6 +176,10 @@ export interface ShellApi {
    * to its workspace, focus it and show live views again.
    */
   overviewPick(workspaceId: WorkspaceId, tabId: TabId | null): void;
+  /** A tile was dragged to `target` on workspace `workspaceId`. */
+  overviewMove(tabId: TabId, workspaceId: WorkspaceId, target: DropTarget): void;
+  /** A tile was middle-clicked: close that tab. */
+  overviewCloseTab(tabId: TabId): void;
   /** Main asks the find bar to open and take focus (Cmd/Ctrl+F). */
   onFindOpen(listener: () => void): void;
   /** Main closed find (e.g. focus moved to another tab). */
