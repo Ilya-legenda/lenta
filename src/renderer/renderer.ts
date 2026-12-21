@@ -24,8 +24,9 @@ const topbar = document.getElementById('topbar')!;
 const zoomBadge = document.getElementById('zoom')!;
 
 const emptyHint = document.getElementById('empty-hint')!;
+const workspaceName = document.getElementById('workspace-name')!;
 
-let current: ShellState = { url: '', loading: false, site: null, zoom: 1, adblock: null, workspace: { index: 0, count: 1 }, emptyHint: null, bookmarked: null, columns: [] };
+let current: ShellState = { url: '', loading: false, site: null, zoom: 1, adblock: null, workspace: { index: 0, count: 1, name: null }, emptyHint: null, bookmarked: null, columns: [] };
 
 // ---------------------------------------------------------------------------------------------
 // Focus ring
@@ -58,6 +59,8 @@ window.shell.onState((state) => {
   zoomBadge.hidden = state.zoom === 1;
   zoomBadge.textContent = `${Math.round(state.zoom * 100)}%`;
   renderMinimap(state);
+  workspaceName.hidden = state.workspace.name === null;
+  workspaceName.textContent = state.workspace.name ?? '';
   emptyHint.hidden = state.emptyHint === null;
   emptyHint.textContent = state.emptyHint ?? '';
 });
@@ -338,7 +341,7 @@ function renderWorkspaces(state: ShellState): HTMLElement[] {
   if (count <= 2 && index === 0) return [];
   const stack = document.createElement('div');
   stack.className = 'workspaces';
-  stack.title = `Workspace ${index + 1} of ${count}`;
+  stack.title = `Workspace ${index + 1} of ${count}${state.workspace.name !== null ? ` — ${state.workspace.name}` : ''}`;
   for (let i = 0; i < count; i++) {
     const bar = document.createElement('span');
     bar.className = i === index ? 'workspace active' : i === count - 1 ? 'workspace empty' : 'workspace';

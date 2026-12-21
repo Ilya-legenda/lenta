@@ -40,6 +40,7 @@ const KDL_PATHS: Record<string, string> = {
   historyEnabled: 'history.enabled',
   historyKeepDays: 'history.keep-days',
   updatesCheck: 'updates.check',
+  workspaces: 'workspace',
 };
 
 /** Parses config.kdl text into a validated Config. Never throws; problems become warnings. */
@@ -115,6 +116,14 @@ export function parseConfigKdl(text: string): KdlConfigResult {
           else unknown(child, 'history.');
         }
         break;
+      case 'workspace': {
+        // niri's named workspaces: one `workspace "name"` per line, top to bottom.
+        const names = (raw['workspaces'] as unknown[] | undefined) ?? [];
+        names.push(first(node));
+        raw['workspaces'] = names;
+        for (const child of children) unknown(child, 'workspace.');
+        break;
+      }
       case 'updates':
         for (const child of children) {
           if (child.getName() === 'check') raw['updatesCheck'] = first(child);
@@ -200,6 +209,11 @@ history {
     // Forget pages not visited for this many days (1–3650).
     keep-days ${config.historyKeepDays}
 }
+
+// Named workspaces, like niri's: they stay even when empty, at the top in this order, and keep
+// their tabs across restarts. Bind them with \`focus-workspace "chat"\` and
+// \`move-column-to-workspace "chat"\`.
+${config.workspaces.length > 0 ? config.workspaces.map((name) => `workspace ${JSON.stringify(name)}`).join('\n') : '// workspace "chat"'}
 
 updates {
     // Look for new lenta versions on GitHub (every 6 hours). On Windows and the Linux AppImage

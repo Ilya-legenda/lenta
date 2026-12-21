@@ -27,8 +27,8 @@ export interface ShellState {
   readonly zoom: number;
   /** The ad blocker on the focused tab's page; null where it doesn't apply (or is off in config). */
   readonly adblock: AdblockStatus | null;
-  /** The active workspace (0 = top) and how many there are, the trailing empty one included. */
-  readonly workspace: { readonly index: number; readonly count: number };
+  /** The active workspace (0 = top), how many there are (the trailing empty one included), and its name if it has one. */
+  readonly workspace: { readonly index: number; readonly count: number; readonly name: string | null };
   /** Shown in the middle of an empty workspace, e.g. "Empty workspace · ⌥T new tab"; else null. */
   readonly emptyHint: string | null;
   /** Whether the focused tab's page is bookmarked; null where it can't be (lenta's pages, about:). */

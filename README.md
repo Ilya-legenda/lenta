@@ -17,7 +17,8 @@ keyboard.
 - **Widths.** Columns are 1/3, 1/2 or 2/3 of the window, or maximized to full width.
 - **Workspaces.** Like niri's: strips stacked vertically, each with its own columns, sliding
   up and down as you switch. There's always an empty one at the bottom; an emptied one
-  disappears once you leave it.
+  disappears once you leave it. Named ones (`workspace "chat"` in the config) stay, empty or
+  not, with their name in the top bar and the overview.
 - **Overview.** Zoom out to see the whole strip, pick a tab, and zoom back in on it.
 - **Session restore.** Columns, stacks, widths, URLs, back/forward history and focus are restored on launch. Tabs
   load lazily, when they first scroll into view.
@@ -221,6 +222,9 @@ updates {
     check #true            // #false: never look for new versions
 }
 
+workspace "work"           // named workspaces, top to bottom (none by default)
+workspace "chat"
+
 gestures {
     swipe-strip #true      // #false: a sideways swipe scrolls the strip only with Mod
 }
@@ -241,6 +245,7 @@ adblock {
 | `binds` | Key bindings; see [Keybindings](#keybindings) |
 | `tabs.discard-after-minutes` | Unload tabs hidden this long to save memory; they reload when shown again (0 = never). The focused tab, tabs playing audio and tabs you typed into in the last 30 minutes are never unloaded |
 | `history.enabled`, `history.keep-days` | Remember visited pages (for address completion and `Mod+/`), forgetting those not visited for `keep-days` (1–3650, default 90) |
+| `workspace "name"` | A named workspace, like niri's: it stays even when empty and keeps its tabs across restarts; the first ones are at the top, in this order. Bind it with `focus-workspace "chat"` / `move-column-to-workspace "chat"`. Removing the line makes it an ordinary workspace |
 | `updates.check` | Look for new versions on GitHub every 6 hours (see [Updates](#updates)): `#true` (default) or `#false` |
 | `gestures.swipe-strip` | A two-finger sideways swipe scrolls the strip where the page can't scroll sideways: `#true` (default) or `#false` (only with `Mod`) |
 | `adblock.enabled` | The built-in ad and tracker blocker: `#true` (default) or `#false`. KDL v2 writes booleans with a `#` |

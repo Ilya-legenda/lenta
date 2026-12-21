@@ -218,6 +218,20 @@ body {
   opacity: 0.6;
 }
 
+/* The active workspace's name, if it has one (config.kdl's `workspace "chat"`). */
+#workspace-name {
+  max-width: 160px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#workspace-name[hidden] {
+  display: none;
+}
+
 #minimap .workspaces {
   display: flex;
   flex-direction: column;
@@ -444,6 +458,15 @@ body {
 .ov-tile.selected {
   outline: calc(3px / var(--ov-scale, 1)) solid var(--accent);
   outline-offset: calc(3px / var(--ov-scale, 1));
+}
+
+.ov-row-label {
+  position: absolute;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font-size: calc(14px / var(--ov-scale, 1));
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .ov-empty {

@@ -10,12 +10,14 @@ export type WorkspaceId = number;
 export interface Workspace {
   readonly id: WorkspaceId;
   readonly layout: LayoutState;
+  /** A named workspace (niri's `workspace "chat"` in the config) stays even when empty. */
+  readonly name?: string;
 }
 
 /**
  * Workspaces stacked vertically, top to bottom, like niri's dynamic workspaces: the last one is
- * always empty (opening a tab there makes a new empty one appear below), and an emptied workspace
- * disappears once it's no longer the active one. Every operation returns a state that keeps these
+ * always an empty unnamed one (opening a tab there makes a new empty one appear below), and an
+ * emptied unnamed workspace disappears once it's no longer the active one; named ones stay. Every operation returns a state that keeps these
  * invariants (see `normalize`).
  */
 export interface WorkspacesState {
@@ -202,12 +204,54 @@ export function moveTabToWorkspace(state: WorkspacesState, tabId: TabId, workspa
 }
 
 // ---------------------------------------------------------------------------------------------
+// Named workspaces
+
+/**
+ * Makes the named workspaces match the config's `names` (in order): a missing one is created
+ * empty, after the previous name's workspace (at the top for the first); one whose name is no
+ * longer configured becomes an ordinary workspace (and goes once empty and left). Existing named
+ * workspaces stay where they are, tabs and all.
+ */
+export function setWorkspaceNames(state: WorkspacesState, names: readonly string[]): WorkspacesState {
+  const wanted = new Set(names);
+  let changed = false;
+  let workspaces: Workspace[] = state.workspaces.map((ws) => {
+    if (ws.name === undefined || wanted.has(ws.name)) return ws;
+    changed = true;
+    return { id: ws.id, layout: ws.layout };
+  });
+  let nextId = state.nextId;
+  const template = workspaces[0]!.layout;
+  names.forEach((name, i) => {
+    if (workspaces.some((ws) => ws.name === name)) return;
+    const at = i === 0 ? 0 : workspaces.findIndex((ws) => ws.name === names[i - 1]) + 1;
+    const created: Workspace = { id: nextId++, name, layout: { ...template, columns: [], focusedColumn: 0, viewOffset: 0 } };
+    workspaces = [...workspaces.slice(0, at), created, ...workspaces.slice(at)];
+    changed = true;
+  });
+  return changed ? normalize(workspaces, state.workspaces[state.active]!.id, nextId) : state;
+}
+
+/** Switches to the workspace named `name`; no-op if there's none. */
+export function focusWorkspaceByName(state: WorkspacesState, name: string): WorkspacesState {
+  const index = state.workspaces.findIndex((ws) => ws.name === name);
+  return index === -1 ? state : focusWorkspace(state, index);
+}
+
+/** Moves the focused column to the workspace named `name` (and follows it); no-op if there's none. */
+export function moveColumnToWorkspaceByName(state: WorkspacesState, name: string): WorkspacesState {
+  const index = state.workspaces.findIndex((ws) => ws.name === name);
+  return index === -1 ? state : moveColumnToWorkspace(state, index);
+}
+
+// ---------------------------------------------------------------------------------------------
 // Restore
 
 /** A workspace as stored by a caller (e.g. a saved session). */
 export interface WorkspaceSpec {
   readonly columns: readonly ColumnSpec[];
   readonly focusedColumn: number;
+  readonly name?: string;
 }
 
 /**
@@ -221,7 +265,7 @@ export function restoreWorkspaces(specs: readonly WorkspaceSpec[], active: numbe
   let activeIndex = 0;
   specs.forEach((spec, index) => {
     const layout = restoreLayout(spec.columns, spec.focusedColumn, options);
-    if (layout.columns.length === 0) return;
+    if (layout.columns.length === 0 && spec.name === undefined) return;
     for (const column of layout.columns) {
       for (const id of column.tabs) {
         if (seen.has(id)) throw new Error(`duplicate tab id: ${id}`);
@@ -229,7 +273,7 @@ export function restoreWorkspaces(specs: readonly WorkspaceSpec[], active: numbe
       }
     }
     if (index <= active) activeIndex = workspaces.length;
-    workspaces.push({ id: workspaces.length, layout });
+    workspaces.push({ id: workspaces.length, layout, ...(spec.name !== undefined ? { name: spec.name } : {}) });
   });
   if (workspaces.length === 0) return createWorkspaces(options);
   return normalize(workspaces, workspaces[activeIndex]!.id, workspaces.length);
@@ -246,13 +290,13 @@ export function restoreWorkspaces(specs: readonly WorkspaceSpec[], active: numbe
  */
 function normalize(workspaces: readonly Workspace[], activeId: WorkspaceId, nextId: WorkspaceId): WorkspacesState {
   const last = workspaces.length - 1;
-  const kept = workspaces.filter((ws, i) => ws.id === activeId || i === last || ws.layout.columns.length > 0);
+  const kept = workspaces.filter((ws, i) => ws.id === activeId || i === last || ws.layout.columns.length > 0 || ws.name !== undefined);
   const bottom = kept[kept.length - 1]!;
-  if (bottom.layout.columns.length > 0) {
+  if (bottom.layout.columns.length > 0 || bottom.name !== undefined) {
     kept.push({ id: nextId++, layout: { ...bottom.layout, columns: [], focusedColumn: 0, viewOffset: 0 } });
   } else if (kept.length >= 2 && bottom.id !== activeId) {
     const aboveBottom = kept[kept.length - 2]!;
-    if (aboveBottom.id === activeId && aboveBottom.layout.columns.length === 0) kept.pop();
+    if (aboveBottom.id === activeId && aboveBottom.layout.columns.length === 0 && aboveBottom.name === undefined) kept.pop();
   }
   return { workspaces: kept, active: kept.findIndex((ws) => ws.id === activeId), nextId };
 }

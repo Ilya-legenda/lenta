@@ -64,7 +64,16 @@ test/ or *.test.ts next to the layout module.
   `focusWorkspace(Up/Down)`, `focusTabOrWorkspaceUp/Down`, `moveColumnToWorkspace(Up/Down)`
   (inserted right of the target's focused column, focus follows), `moveWorkspaceUp/Down`
   (never past the trailing empty one), `focusTabAnywhere`, `mapLayouts`, `restoreWorkspaces`.
-  Tab ids are unique across all workspaces.
+  Tab ids are unique across all workspaces. **Named workspaces** (`Workspace.name`, config.kdl's
+  top-level `workspace "chat"`, `Config.workspaces`): `normalize` never drops a named one and
+  always keeps an *unnamed* empty workspace last (and never collapses an empty named one into
+  it); `setWorkspaceNames` (startup, restore, config reload) creates missing names empty after
+  the previous name (the first at the top) and turns names no longer configured into ordinary
+  workspaces; `focusWorkspaceByName` / `moveColumnToWorkspaceByName` back niri's
+  `focus-workspace "chat"` / `move-column-to-workspace "chat"` binds (Action strings
+  `focus-workspace:chat`, parsed by `workspaceNumberAction`). Sessions keep the name; a fresh
+  start begins on the top workspace. Shown: `ShellState.workspace.name` (top bar
+  `#workspace-name`, minimap tooltip, empty hint "chat — empty"), overview row labels.
 - **In `main/strip.ts`**: `#workspaces` holds the state; `#state` is a getter for the active
   workspace's strip and `#update(op)` writes it. `#apply(op)` takes a workspace op; a workspace
   switch jumps to that workspace's own view offset and is animated vertically **from

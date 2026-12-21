@@ -79,10 +79,14 @@ const WORKSPACE_ACTIONS: Partial<Record<Action, (state: WorkspacesState) => Work
 
 /** The engine operation for a workspace action (including `focus-workspace-3` and the like). */
 function workspaceOp(action: Action): ((state: WorkspacesState) => WorkspacesState) | undefined {
-  const numbered = workspaceNumberAction(action);
-  if (!numbered) return WORKSPACE_ACTIONS[action];
-  const index = numbered.number - 1;
-  return numbered.kind === 'focus' ? (state) => layout.focusWorkspace(state, index) : (state) => layout.moveColumnToWorkspace(state, index);
+  const target = workspaceNumberAction(action);
+  if (!target) return WORKSPACE_ACTIONS[action];
+  if (target.name !== undefined) {
+    const name = target.name;
+    return target.kind === 'focus' ? (state) => layout.focusWorkspaceByName(state, name) : (state) => layout.moveColumnToWorkspaceByName(state, name);
+  }
+  const index = (target.number ?? 1) - 1;
+  return target.kind === 'focus' ? (state) => layout.focusWorkspace(state, index) : (state) => layout.moveColumnToWorkspace(state, index);
 }
 
 /** How a tab's view comes to life. */
@@ -227,7 +231,8 @@ export class Strip {
         this.#pushShellState();
       }, ADBLOCK_COUNT_INTERVAL_MS);
     };
-    this.#workspaces = layout.createWorkspaces(this.#layoutOptions());
+    // A fresh start begins on the top workspace (the first named one, if any), like niri.
+    this.#workspaces = layout.focusWorkspace(layout.setWorkspaceNames(layout.createWorkspaces(this.#layoutOptions()), config.workspaces), 0);
     this.#layout = layout.computeLayout(this.#state, 0, 0, 0);
     this.#animator = new Animator({
       initial: 0,
@@ -307,6 +312,7 @@ export class Strip {
   restore(session: Session): void {
     const specs: WorkspaceSpec[] = session.workspaces.map((workspace) => ({
       focusedColumn: workspace.focusedColumn,
+      ...(workspace.name !== undefined ? { name: workspace.name } : {}),
       columns: workspace.columns.map(
         (column): ColumnSpec => ({
           tabs: column.tabs.map((saved) => {
@@ -320,7 +326,8 @@ export class Strip {
         }),
       ),
     }));
-    this.#workspaces = layout.restoreWorkspaces(specs, session.activeWorkspace, this.#layoutOptions());
+    // Named workspaces from the config that the session doesn't have yet are added at the top.
+    this.#workspaces = layout.setWorkspaceNames(layout.restoreWorkspaces(specs, session.activeWorkspace, this.#layoutOptions()), this.#config.workspaces);
     this.#relayout(false);
     this.#focusWebContents();
   }
@@ -329,7 +336,7 @@ export class Strip {
   toSession(): Session {
     const workspaces: SessionWorkspace[] = [];
     let activeWorkspace = 0;
-    this.#workspaces.workspaces.forEach(({ layout: strip }, index) => {
+    this.#workspaces.workspaces.forEach(({ layout: strip, name }, index) => {
       if (strip.columns.length === 0) return;
       // An empty active workspace isn't saved: the one above it comes back as active.
       if (index <= this.#workspaces.active) activeWorkspace = workspaces.length;
@@ -342,7 +349,7 @@ export class Strip {
         width: strip.widthPresets[column.widthIndex] ?? 0.5,
         maximized: column.maximized,
       }));
-      workspaces.push({ focusedColumn: strip.focusedColumn, columns });
+      workspaces.push({ focusedColumn: strip.focusedColumn, columns, ...(name !== undefined ? { name } : {}) });
     });
     return { version: 3, workspaces, activeWorkspace };
   }
@@ -1216,6 +1223,7 @@ export class Strip {
     ) {
       this.#workspaces = layout.mapLayouts(this.#workspaces, (state) => layout.setWidthPresets(state, this.#layoutOptions()));
     }
+    this.#workspaces = layout.setWorkspaceNames(this.#workspaces, config.workspaces);
     if (previous.discardAfterMinutes !== config.discardAfterMinutes) this.#startDiscardTimer();
     this.#relayout(false);
     this.#pushShellState(); // e.g. the shield, if the ad blocker was switched in config
@@ -1458,7 +1466,7 @@ export class Strip {
       zoom: contents ? Math.round(contents.getZoomFactor() * 100) / 100 : 1,
       site: this.#siteInfo(tab),
       adblock: contents ? this.#adblock.status(contents) : null,
-      workspace: { index: this.#workspaces.active, count: this.#workspaces.workspaces.length },
+      workspace: { index: this.#workspaces.active, count: this.#workspaces.workspaces.length, name: this.#workspaces.workspaces[this.#workspaces.active]!.name ?? null },
       emptyHint: this.#state.columns.length === 0 ? this.#emptyHint() : null,
       bookmarked: contents && isHistoryUrl(contents.getURL()) ? this.#bookmarks.has(contents.getURL()) : null,
       columns: this.#state.columns.map((column, index) => ({
@@ -1501,7 +1509,8 @@ export class Strip {
   #emptyHint(): string {
     const binding = this.#config.binds.find((b) => b.action === 'new-tab' && (!b.platform || (b.platform === 'mac') === (process.platform === 'darwin')));
     const keys = binding ? ` · ${chordLabel(binding, this.#config.mod, process.platform)} new tab` : '';
-    return `Empty workspace${keys}`;
+    const name = this.#workspaces.workspaces[this.#workspaces.active]!.name;
+    return `${name === undefined ? 'Empty workspace' : `${name} — empty`}${keys}`;
   }
 
   #focusedContents(): WebContents | undefined {

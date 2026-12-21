@@ -44,6 +44,8 @@ export interface SessionColumn {
 export interface SessionWorkspace {
   readonly focusedColumn: number;
   readonly columns: readonly SessionColumn[];
+  /** A named workspace's name (config.kdl's `workspace "chat"`). */
+  readonly name?: string;
 }
 
 export interface Session {
@@ -124,7 +126,8 @@ function parseWorkspace(raw: unknown): SessionWorkspace | undefined {
     });
   }
   if (columns.length === 0) return undefined;
-  return { focusedColumn: integer(raw['focusedColumn']), columns };
+  const name = typeof raw['name'] === 'string' && raw['name'] !== '' ? raw['name'] : undefined;
+  return { focusedColumn: integer(raw['focusedColumn']), columns, ...(name !== undefined ? { name } : {}) };
 }
 
 export function loadSession(dir: string): Session | undefined {

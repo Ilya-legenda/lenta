@@ -29,6 +29,8 @@ describe('parseConfigKdl', () => {
       gestures { swipe-strip #false; }
       history { enabled #false; keep-days 7; }
       updates { check #false; }
+      workspace "work"
+      workspace "chat"
     `);
     assert.deepEqual(warnings, []);
     assert.deepEqual(config, {
@@ -45,7 +47,15 @@ describe('parseConfigKdl', () => {
       historyEnabled: false,
       historyKeepDays: 7,
       updatesCheck: false,
+      workspaces: ['work', 'chat'],
     });
+  });
+
+  it('wants distinct workspace names', () => {
+    assert.deepEqual(parseConfigKdl('workspace "a"\nworkspace "a"').errors, ['workspace: expected distinct names of 1 to 32 characters, got ["a","a"]; using default']);
+    assert.deepEqual(parseConfigKdl('workspace ""').config.workspaces, []);
+    assert.match(renderConfigKdl({ ...DEFAULT_CONFIG, workspaces: ['chat'] }, 'linux'), /^workspace "chat"$/m);
+    assert.match(renderConfigKdl(DEFAULT_CONFIG, 'linux'), /^\/\/ workspace "chat"$/m);
   });
 
   it('turns the ad blocker on by default and rejects anything but a boolean', () => {

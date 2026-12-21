@@ -22,6 +22,9 @@ import {
   moveColumnToWorkspaceDown,
   moveColumnToWorkspaceUp,
   moveTabToWorkspace,
+  setWorkspaceNames,
+  focusWorkspaceByName,
+  moveColumnToWorkspaceByName,
   moveWorkspaceDown,
   moveWorkspaceUp,
   restoreWorkspaces,
@@ -353,5 +356,75 @@ describe('moveTabToWorkspace (a drag in the overview)', () => {
     assert.deepEqual(shape(moveTabToWorkspace(s, 'b', s.workspaces[0]!.id, { kind: 'column', index: 0 })), [[['b'], ['a']], '*', [['c']], []]);
     assert.equal(moveTabToWorkspace(s, 'zz', s.workspaces[0]!.id, { kind: 'column', index: 0 }), s);
     assert.equal(moveTabToWorkspace(s, 'a', 999, { kind: 'column', index: 0 }), s);
+  });
+});
+
+/** Workspaces as names (or '-' for unnamed) with their tab ids, the active one starred. */
+function named(state: WorkspacesState): string[] {
+  return state.workspaces.map((ws, i) => `${i === state.active ? '*' : ''}${ws.name ?? '-'}:${ws.layout.columns.flatMap((c) => c.tabs).join(',')}`);
+}
+
+describe('named workspaces', () => {
+  it('creates the configured ones at the top, in order, keeping an unnamed empty one at the bottom', () => {
+    let s = setWorkspaceNames(open(createWorkspaces(), 'a'), ['work', 'chat']);
+    assert.deepEqual(named(s), ['work:', 'chat:', '*-:a', '-:']);
+    s = setWorkspaceNames(createWorkspaces(), ['chat']);
+    assert.deepEqual(named(s), ['chat:', '*-:']);
+  });
+
+  it('keeps named workspaces when empty and left', () => {
+    let s = setWorkspaceNames(open(createWorkspaces(), 'a'), ['chat']);
+    s = focusWorkspaceByName(s, 'chat');
+    assert.deepEqual(named(s), ['*chat:', '-:a', '-:']);
+    s = focusWorkspaceDown(s);
+    assert.deepEqual(named(s), ['chat:', '*-:a', '-:']);
+    s = moveColumnToWorkspaceByName(s, 'chat');
+    assert.deepEqual(named(s), ['*chat:a', '-:'], 'the emptied unnamed one went');
+    s = moveColumnToWorkspaceDown(s);
+    assert.deepEqual(named(s), ['chat:', '*-:a', '-:'], 'chat stays, empty');
+  });
+
+  it('never ends on a named workspace, nor collapses an empty named one into the bottom', () => {
+    let s = setWorkspaceNames(createWorkspaces(), ['chat']);
+    s = focusWorkspaceByName(s, 'chat');
+    assert.deepEqual(named(s), ['*chat:', '-:']);
+    s = open(s, 'x');
+    s = updateActive(s, (layout) => closeTab(layout, 'x'));
+    assert.deepEqual(named(s), ['*chat:', '-:']);
+  });
+
+  it('adds a newly configured name after the previous one, and turns dropped names into plain workspaces', () => {
+    let s = setWorkspaceNames(open(createWorkspaces(), 'a'), ['work', 'chat']);
+    s = setWorkspaceNames(s, ['work', 'mail', 'chat']);
+    assert.deepEqual(named(s), ['work:', 'mail:', 'chat:', '*-:a', '-:']);
+    s = setWorkspaceNames(s, ['mail']);
+    assert.deepEqual(named(s), ['mail:', '*-:a', '-:'], 'work and chat were empty and not active: gone');
+    assert.equal(setWorkspaceNames(s, ['mail']), s, 'no change, same state');
+  });
+
+  it('keeps tabs of a workspace whose name was dropped', () => {
+    let s = setWorkspaceNames(createWorkspaces(), ['chat']);
+    s = focusWorkspaceByName(s, 'chat');
+    s = open(s, 'c');
+    s = focusWorkspaceDown(s);
+    s = setWorkspaceNames(s, []);
+    assert.deepEqual(named(s), ['-:c', '*-:']);
+  });
+
+  it('ignores unknown names', () => {
+    const s = open(createWorkspaces(), 'a');
+    assert.equal(focusWorkspaceByName(s, 'nope'), s);
+    assert.equal(moveColumnToWorkspaceByName(s, 'nope'), s);
+  });
+
+  it('restores named workspaces, even empty ones', () => {
+    const s = restoreWorkspaces(
+      [
+        { name: 'chat', columns: [], focusedColumn: 0 },
+        { columns: [{ tabs: ['a'] }], focusedColumn: 0 },
+      ],
+      1,
+    );
+    assert.deepEqual(named(s), ['chat:', '*-:a', '-:']);
   });
 });

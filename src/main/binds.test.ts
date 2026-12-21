@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { parse } from '@bgotink/kdl';
-import { cheatSheet, chordLabel, chordText, keyCode, keyName, parseBinds, parseChord, renderBindsKdl } from './binds.ts';
+import { bindKdlLine, cheatSheet, chordLabel, chordText, keyCode, keyName, parseBinds, parseChord, renderBindsKdl } from './binds.ts';
 import { parseConfigKdl } from './config-kdl.ts';
 import { DEFAULT_CONFIG } from './config.ts';
 import { matchAction, type KeyInput } from './keybindings.ts';
@@ -95,15 +95,23 @@ describe('parseBinds', () => {
     ]);
   });
 
-  it('wants a workspace number from 1 to 99', () => {
-    const { binds, errors } = bindsOf(['Mod+1 { focus-workspace; }', 'Mod+2 { focus-workspace 0; }', 'Mod+3 { move-column-to-workspace "chat"; }', 'Mod+4 { focus-workspace 1.5; }'].join('\n'));
+  it('wants a workspace number from 1 to 99, or a name', () => {
+    const { binds, errors } = bindsOf(['Mod+1 { focus-workspace; }', 'Mod+2 { focus-workspace 0; }', 'Mod+3 { move-column-to-workspace " "; }', 'Mod+4 { focus-workspace 1.5; }'].join('\n'));
     assert.equal(binds.length, 0);
     assert.deepEqual(errors, [
-      'binds: "focus-workspace" needs a workspace number from 1 to 99, e.g. focus-workspace 1 for "Mod+1" (line 1)',
-      'binds: "focus-workspace" needs a workspace number from 1 to 99, e.g. focus-workspace 1 for "Mod+2" (line 2)',
-      'binds: "move-column-to-workspace" needs a workspace number from 1 to 99, e.g. move-column-to-workspace 1 for "Mod+3" (line 3)',
-      'binds: "focus-workspace" needs a workspace number from 1 to 99, e.g. focus-workspace 1 for "Mod+4" (line 4)',
+      'binds: "focus-workspace" needs a workspace number from 1 to 99 or a name, e.g. focus-workspace 1 for "Mod+1" (line 1)',
+      'binds: "focus-workspace" needs a workspace number from 1 to 99 or a name, e.g. focus-workspace 1 for "Mod+2" (line 2)',
+      'binds: "move-column-to-workspace" needs a workspace number from 1 to 99 or a name, e.g. move-column-to-workspace 1 for "Mod+3" (line 3)',
+      'binds: "focus-workspace" needs a workspace number from 1 to 99 or a name, e.g. focus-workspace 1 for "Mod+4" (line 4)',
     ]);
+  });
+
+  it("reads niri's named workspace actions and writes them back", () => {
+    const { binds, errors } = bindsOf('Mod+C { focus-workspace "chat"; }\nMod+Ctrl+C { move-column-to-workspace "my \\"work\\""; }');
+    assert.deepEqual(errors, []);
+    assert.deepEqual(binds.map((b) => b.action), ['focus-workspace:chat', 'move-column-to-workspace:my "work"']);
+    assert.equal(bindKdlLine(binds[1]!), '    Mod+Ctrl+C { move-column-to-workspace "my \\"work\\""; }');
+    assert.deepEqual(bindsOf(bindKdlLine(binds[1]!).trim()).binds.map((b) => b.action), ['move-column-to-workspace:my "work"'], 'round trip');
   });
 
   it('reports every problem with its line', () => {

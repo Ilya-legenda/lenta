@@ -347,6 +347,14 @@ export class Overview {
     this.#empties.clear();
     const children: HTMLElement[] = [];
     for (const row of this.#rows) {
+      const name = payload.workspaces.workspaces.find((ws) => ws.id === row.id)?.name;
+      if (name !== undefined) {
+        const label = document.createElement('div');
+        label.className = 'ov-row-label';
+        label.textContent = name;
+        Object.assign(label.style, { left: `${payload.gap}px`, top: `${row.y - ROW_GAP / 2}px` });
+        children.push(label);
+      }
       if (row.layout.tabs.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'ov-empty';

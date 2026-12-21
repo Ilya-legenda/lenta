@@ -27,6 +27,8 @@ export interface Config {
   readonly historyKeepDays: number;
   /** Look for new lenta versions (installed builds only). */
   readonly updatesCheck: boolean;
+  /** Named workspaces (niri's `workspace "chat"`), top to bottom: they stay even when empty. */
+  readonly workspaces: readonly string[];
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -43,7 +45,11 @@ export const DEFAULT_CONFIG: Config = {
   historyEnabled: true,
   historyKeepDays: 90,
   updatesCheck: true,
+  workspaces: [],
 };
+
+/** Longest workspace name accepted. */
+const MAX_WORKSPACE_NAME = 32;
 
 export interface ConfigResult {
   readonly config: Config;
@@ -102,6 +108,15 @@ export function parseConfig(raw: unknown): ConfigResult {
     else invalid('updatesCheck', '#true or #false');
   }
 
+  let workspaces = DEFAULT_CONFIG.workspaces;
+  if (raw['workspaces'] !== undefined) {
+    const value = raw['workspaces'];
+    const names = Array.isArray(value) ? value : [];
+    const valid = names.every((n) => typeof n === 'string' && n.trim() !== '' && n.length <= MAX_WORKSPACE_NAME);
+    if (Array.isArray(value) && valid && new Set(names).size === names.length) workspaces = names as string[];
+    else invalid('workspaces', `distinct names of 1 to ${MAX_WORKSPACE_NAME} characters`);
+  }
+
   let searchUrl = DEFAULT_CONFIG.searchUrl;
   if (raw['searchUrl'] !== undefined) {
     const value = raw['searchUrl'];
@@ -124,7 +139,7 @@ export function parseConfig(raw: unknown): ConfigResult {
     else invalid('defaultWidth', 'a fraction in (0, 1] like "1/2" or 0.5');
   }
 
-  return { config: { mod, gap, widthPresets, defaultWidthIndex, searchUrl, animationMs, discardAfterMinutes, binds: DEFAULT_CONFIG.binds, adblock, swipeStrip, historyEnabled, historyKeepDays, updatesCheck }, warnings };
+  return { config: { mod, gap, widthPresets, defaultWidthIndex, searchUrl, animationMs, discardAfterMinutes, binds: DEFAULT_CONFIG.binds, adblock, swipeStrip, historyEnabled, historyKeepDays, updatesCheck, workspaces }, warnings };
 }
 
 /** Accepts 0.5, "0.5" or "1/2"; returns a fraction in (0, 1] or undefined. */

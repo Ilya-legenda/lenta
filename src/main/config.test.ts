@@ -36,6 +36,7 @@ describe('parseConfig', () => {
       historyEnabled: false,
       historyKeepDays: 7,
       updatesCheck: false,
+      workspaces: [],
     });
     assert.deepEqual(warnings, []);
     assert.deepEqual(config, {
@@ -52,6 +53,7 @@ describe('parseConfig', () => {
       historyEnabled: false,
       historyKeepDays: 7,
       updatesCheck: false,
+      workspaces: [],
     });
   });
 

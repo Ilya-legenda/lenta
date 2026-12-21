@@ -9,7 +9,12 @@ export const DEFAULT_MOD: ModKey = 'alt';
  * Switch to / move the focused column to workspace N (1 = top), like niri's `focus-workspace N`
  * and `move-column-to-workspace N`; config.kdl writes them with the number as an argument.
  */
-export type WorkspaceNumberAction = `focus-workspace-${number}` | `move-column-to-workspace-${number}`;
+export type WorkspaceNumberAction =
+  | `focus-workspace-${number}`
+  | `move-column-to-workspace-${number}`
+  /** By name, for named workspaces: `focus-workspace "chat"` in config.kdl. */
+  | `focus-workspace:${string}`
+  | `move-column-to-workspace:${string}`;
 
 export type Action =
   | WorkspaceNumberAction
@@ -49,10 +54,15 @@ export type Action =
   | 'toggle-bookmark'
   | 'clear-history';
 
-/** `focus-workspace-3` → { kind: 'focus', number: 3 }; undefined for other actions. */
-export function workspaceNumberAction(action: Action): { kind: 'focus' | 'move'; number: number } | undefined {
-  const match = /^(focus-workspace|move-column-to-workspace)-(\d+)$/.exec(action);
-  return match ? { kind: match[1] === 'focus-workspace' ? 'focus' : 'move', number: Number(match[2]) } : undefined;
+/**
+ * `focus-workspace-3` → { kind: 'focus', number: 3 }; `move-column-to-workspace:chat` →
+ * { kind: 'move', name: 'chat' }; undefined for other actions.
+ */
+export function workspaceNumberAction(action: Action): { kind: 'focus' | 'move'; number?: number; name?: string } | undefined {
+  const match = /^(focus-workspace|move-column-to-workspace)(?:-(\d+)|:(.+))$/s.exec(action);
+  if (!match) return undefined;
+  const kind = match[1] === 'focus-workspace' ? 'focus' : 'move';
+  return match[2] !== undefined ? { kind, number: Number(match[2]) } : { kind, name: match[3]! };
 }
 
 /** Mod+1…9 and the column moves to workspace 1…9; Ctrl+Alt is AltGr on Windows, so macOS only. */

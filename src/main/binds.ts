@@ -100,8 +100,10 @@ const PREFERRED_NAME: Record<Exclude<Action, WorkspaceNumberAction>, string> = {
 
 /** An action as written in config.kdl: `focus-window-down`, `focus-workspace 3`. */
 function actionKdl(action: Action): string {
-  const numbered = workspaceNumberAction(action);
-  return numbered ? `${numbered.kind === 'focus' ? 'focus-workspace' : 'move-column-to-workspace'} ${numbered.number}` : PREFERRED_NAME[action as Exclude<Action, WorkspaceNumberAction>];
+  const target = workspaceNumberAction(action);
+  if (!target) return PREFERRED_NAME[action as Exclude<Action, WorkspaceNumberAction>];
+  const name = target.kind === 'focus' ? 'focus-workspace' : 'move-column-to-workspace';
+  return `${name} ${target.number !== undefined ? target.number : JSON.stringify(target.name)}`;
 }
 
 /** The action a node inside a bind names, or why it can't be used. */
@@ -109,8 +111,10 @@ function parseAction(node: Node): Action | { error: string } {
   const name = node.getName();
   if (NUMBERED_ACTIONS.has(name)) {
     const n = node.getArgument(0);
+    // A name, like niri's `focus-workspace "chat"` (a named workspace from the config).
+    if (typeof n === 'string' && n.trim() !== '') return name === 'focus-workspace' ? `focus-workspace:${n}` : `move-column-to-workspace:${n}`;
     if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > MAX_WORKSPACE_NUMBER) {
-      return { error: `"${name}" needs a workspace number from 1 to ${MAX_WORKSPACE_NUMBER}, e.g. ${name} 1` };
+      return { error: `"${name}" needs a workspace number from 1 to ${MAX_WORKSPACE_NUMBER} or a name, e.g. ${name} 1` };
     }
     return name === 'focus-workspace' ? `focus-workspace-${n}` : `move-column-to-workspace-${n}`;
   }
