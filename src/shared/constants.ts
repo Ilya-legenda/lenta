@@ -14,6 +14,7 @@ export const IPC = {
   state: 'shell:state',
   focusUrl: 'shell:focus-url',
   focusShell: 'shell:focus-shell',
+  dropMarker: 'shell:drop-marker',
   overviewOpen: 'shell:overview-open',
   overviewClose: 'shell:overview-close',
   workspaceSwitch: 'shell:workspace-switch',
@@ -41,5 +42,9 @@ export const IPC = {
   // tab and shell preloads → main
   wheel: 'input:wheel',
   wheelPan: 'input:wheel-pan',
+  dragStart: 'input:drag-start',
+  dragEnd: 'input:drag-end',
+  // main → tab preload
+  dragCancelled: 'input:drag-cancelled',
   mouseHistory: 'tab:mouse-history',
 } as const;

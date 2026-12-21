@@ -156,6 +156,8 @@ export interface ShellApi {
   onState(listener: (state: ShellState) => void): void;
   /** Main asks the URL field to take focus (Mod+T / Mod+E). */
   onFocusUrl(listener: () => void): void;
+  /** Where a dragged tab would go (a bar in a gap), or null when there's no drag. */
+  onDropMarker(listener: (rect: ScreenRect | null) => void): void;
   /** Keyboard focus is on the shell only to catch keys (empty workspace, a switch): not for editing. */
   onFocusShell(listener: () => void): void;
   onOverviewOpen(listener: (payload: OverviewPayload) => void): void;

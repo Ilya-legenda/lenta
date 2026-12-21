@@ -4,9 +4,11 @@
 // permission checks are yes/no, so an undecided permission would read as "denied" and sites
 // like webmail would never offer to enable notifications; here it reads as "default" /
 // "prompt", as in Chrome. Main answers from the remembered decisions for the frame's origin.
-// It also hands wheel gestures to main (see wheel.ts) and reports the mouse's back / forward buttons.
+// It also hands wheel gestures and Mod-drags to main (see wheel.ts, drag.ts) and reports the
+// mouse's back / forward buttons.
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/constants.ts';
+import { listenForDrag } from './drag.ts';
 import { listenForWheel } from './wheel.ts';
 
 /** `native` = leave the browser's own answer (unknown permission, insecure page). */
@@ -35,6 +37,7 @@ if (location.protocol === 'file:' && location.pathname.endsWith('/renderer/newta
 }
 
 listenForWheel();
+listenForDrag();
 
 // The mouse's back / forward side buttons.
 window.addEventListener('mouseup', (event) => {

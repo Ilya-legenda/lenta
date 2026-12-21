@@ -27,6 +27,8 @@ export {
 } from './operations.ts';
 export type { LayoutOptions, TabPlacement, TabPosition } from './operations.ts';
 export { columnWidth, computeLayout, snapView } from './compute-layout.ts';
+export { dropMarker, dropTarget, moveTab } from './drop.ts';
+export type { DropTarget } from './drop.ts';
 export { restoreLayout } from './restore.ts';
 export type { ColumnSpec } from './restore.ts';
 export {

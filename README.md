@@ -104,6 +104,7 @@ is AltGr, and some keyboard layouts type characters with it. `focus-window-or-wo
 | `Mod+Shift` + wheel | Focus column left / right, a column per notch |
 | `Mod+Ctrl` + wheel up / down | Move the column to the workspace above / below |
 | `Mod+Ctrl` (+ `Shift`) + wheel | Move the column left / right |
+| `Mod` + drag a tab (left button) | Move it, like niri's interactive move: a bar in the gap shows where it lands. Near a column's side or in a gap it becomes a column of its own; over the middle of a column it joins that stack. Dragging to the window's side scrolls the strip; `Escape` cancels |
 | Mouse back / forward buttons | Back / forward |
 
 The wheel bindings live in `binds` too, with niri's names: `Mod+WheelScrollDown cooldown-ms=150 {

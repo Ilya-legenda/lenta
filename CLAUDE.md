@@ -284,6 +284,19 @@ inside electron-builder's tooling; production deps are clean.
   strip). When the gesture ends, `snapView(layout, offset, w, gap, direction)` (core) picks the
   next column edge in the direction travelled (summed finger deltas; < 8 px = nearest). If the
   view can't move (everything fits, or at the end), the swipe moves focus a column instead.
+- **Mod + drag (`Strip.#startDrag` / `#dragTick` / `#endDrag`):** `preload/drag.ts` catches a
+  Mod+`pointerdown` (pointer events come before mouse events, so pages with their own pointer
+  dragging never start it), asks main (`input:drag-start`, sync), and if it's a drag swallows
+  every pointer/mouse/click event until the release (`input:drag-end`); the click after an
+  Option+press would otherwise download a link. Main follows the pointer by polling
+  `screen.getCursorScreenPoint()` every 16 ms (the page needn't see moves), so it works over any
+  view. Past 5 px the view is raised and follows (never above the top bar), the ring hides, the
+  strip scrolls near the window's sides, and core `dropTarget` / `dropMarker` (drop.ts: side
+  quarter or gap = column of its own, middle = stack above/below the tab under the pointer)
+  give the target and the bar the shell draws in the gap (`shell:drop-marker`). The drop runs
+  core `moveTab` (a lone tab takes its column and width along; out of a stack = default width;
+  same place = focus only) keeping the scrolled offset. Escape (before-input-event) or the
+  window's blur cancels. Within the active workspace only; across workspaces = the overview.
 - **Mouse back / forward buttons:** the tab preload's `mouseup` with button 3/4 →
   `tab:mouse-history`.
 - `LENTA_DEBUG_WHEEL=1` logs every wheel event main gets and what it made of it.

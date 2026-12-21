@@ -12,6 +12,9 @@ const api: ShellApi = {
   onState(listener) {
     ipcRenderer.on(IPC.state, (_event, state: ShellState) => listener(state));
   },
+  onDropMarker(listener) {
+    ipcRenderer.on(IPC.dropMarker, (_event, rect: ScreenRect | null) => listener(rect));
+  },
   onFocusShell(listener) {
     ipcRenderer.on(IPC.focusShell, () => listener());
   },

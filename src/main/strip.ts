@@ -33,6 +33,13 @@ const SNAPSHOT_INTERVAL_MS = 10_000;
 const OVERVIEW_CAPTURE_BUDGET_MS = 400;
 /** A workspace switch waits at most this long for full-size captures of the outgoing tabs. */
 const SWITCH_CAPTURE_BUDGET_MS = 150;
+/** A Mod+press becomes a drag once the pointer moves this far (else it was a click). */
+const DRAG_THRESHOLD_PX = 5;
+/** How often a drag follows the pointer. */
+const DRAG_TICK_MS = 16;
+/** Dragging within this distance of the window's side scrolls the strip that way, this fast per tick. */
+const DRAG_EDGE_PX = 48;
+const DRAG_EDGE_SPEED_PX = 14;
 /** A swipe shorter than this settles on the nearest column; a longer one on the next one its way. */
 const PAN_MIN_TRAVEL_PX = 8;
 /** LENTA_DEBUG_WHEEL=1 logs every wheel event pages hand over and what main made of it. */
@@ -165,6 +172,22 @@ export class Strip {
   #panStart: number | undefined;
   #panOffset: number | undefined;
   #panTravel = 0;
+  /**
+   * A tab being dragged with Mod + left button (niri's interactive move): its view follows the
+   * pointer, a marker shows where it would land, and the drop moves it there.
+   */
+  #drag:
+    | {
+        readonly tabId: TabId;
+        readonly contents: WebContents;
+        /** Pointer and view bounds when the button went down, in window content coordinates. */
+        readonly start: { readonly x: number; readonly y: number };
+        readonly bounds: Rectangle;
+        readonly timer: ReturnType<typeof setInterval>;
+        moved: boolean;
+        target: layout.DropTarget | undefined;
+      }
+    | undefined;
   #panTimer: ReturnType<typeof setTimeout> | undefined;
   /** Recently closed tabs, newest last: where they were and what to restore. */
   #closed: { readonly placement: layout.TabPlacement; readonly saved: SessionTab }[] = [];
@@ -228,6 +251,8 @@ export class Strip {
     this.#snapshotTimer = setInterval(() => this.#captureVisible(), SNAPSHOT_INTERVAL_MS);
     this.#startDiscardTimer();
     win.on('resize', () => this.#relayout(false));
+    // The release could land in another app: a drag doesn't outlive the window's focus.
+    win.on('blur', () => this.#endDrag(false));
     win.on('closed', () => this.#dispose());
   }
 
@@ -417,6 +442,13 @@ export class Strip {
     this.attachKeybindings(contents);
     // Only a tab on screen: a hidden one can't be under the pointer, but its page could still send.
     this.#attachWheel(contents, () => this.#currentTab(id, contents)?.visible === true);
+    // Mod + left button: drag the tab (see preload/drag.ts).
+    contents.ipc.on(IPC.dragStart, (event, keys: unknown) => {
+      event.returnValue = this.#startDrag(id, contents, keys);
+    });
+    contents.ipc.on(IPC.dragEnd, () => {
+      if (this.#drag?.contents === contents) this.#endDrag(true);
+    });
     // The mouse's back / forward side buttons (see tab-preload.ts).
     contents.ipc.on(IPC.mouseHistory, (_event, direction: unknown) => {
       if (!this.#currentTab(id, contents)) return;
@@ -519,6 +551,12 @@ export class Strip {
   /** Routes Mod-bindings pressed in `contents` (a tab or the shell) to `dispatch`. */
   attachKeybindings(contents: WebContents): void {
     contents.on('before-input-event', (event, input) => {
+      // Escape drops a drag where it started.
+      if (this.#drag && input.type === 'keyDown' && input.code === 'Escape') {
+        event.preventDefault();
+        this.#endDrag(false);
+        return;
+      }
       const action = matchAction(input, this.#config.mod, process.platform, this.#config.binds);
       if (action && this.dispatch(action)) event.preventDefault();
     });
@@ -544,6 +582,92 @@ export class Strip {
     });
   }
 
+  /** Starts a drag of tab `id` if exactly Mod is held over a tab on screen; returns whether it did. */
+  #startDrag(id: TabId, contents: WebContents, keys: unknown): boolean {
+    if (typeof keys !== 'object' || keys === null) return false;
+    const k = keys as Record<string, unknown>;
+    const mod = this.#config.mod;
+    const exactlyMod = k['alt'] === (mod === 'alt') && k['control'] === (mod === 'ctrl') && k['meta'] === (mod === 'meta') && k['shift'] === false;
+    const tab = this.#currentTab(id, contents);
+    if (!exactlyMod || !tab?.visible || !tab.bounds || this.#drag || this.#overview || this.#switch || this.#switchFrom) return false;
+    if (!this.#layout.tabs.some((rect) => rect.tabId === id)) return false;
+    this.#drag = {
+      tabId: id,
+      contents,
+      start: this.#pointer(),
+      bounds: tab.bounds,
+      timer: setInterval(() => this.#dragTick(), DRAG_TICK_MS),
+      moved: false,
+      target: undefined,
+    };
+    return true;
+  }
+
+  /** Where the pointer is, in window content coordinates. */
+  #pointer(): { x: number; y: number } {
+    const cursor = screen.getCursorScreenPoint();
+    const content = this.#win.getContentBounds();
+    return { x: cursor.x - content.x, y: cursor.y - content.y };
+  }
+
+  /** Follows the pointer: moves the dragged view, scrolls at the window's sides, updates the marker. */
+  #dragTick(): void {
+    const drag = this.#drag;
+    if (!drag || this.#win.isDestroyed()) return;
+    const tab = this.#tabs.get(drag.tabId);
+    if (!tab || tab.view.webContents !== drag.contents) {
+      this.#endDrag(false);
+      return;
+    }
+    const pointer = this.#pointer();
+    const dx = pointer.x - drag.start.x;
+    const dy = pointer.y - drag.start.y;
+    if (!drag.moved) {
+      if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
+      drag.moved = true;
+      this.#win.contentView.addChildView(tab.view); // (re)added last = drawn above the other tabs
+      this.#sendRing(null);
+    }
+    const { width, height } = this.#viewport();
+    const top = this.#topInset();
+    // Near a side: scroll the strip that way, to reach columns off screen.
+    const max = Math.max(0, this.#layout.stripWidth - width);
+    const edge = pointer.x < DRAG_EDGE_PX ? -1 : pointer.x > width - DRAG_EDGE_PX ? 1 : 0;
+    if (edge !== 0) {
+      const offset = Math.min(max, Math.max(0, this.#animator.value + edge * DRAG_EDGE_SPEED_PX));
+      if (offset !== this.#animator.value) this.#animator.jumpTo(offset);
+    }
+    const bounds = { ...drag.bounds, x: Math.round(drag.bounds.x + dx), y: Math.round(Math.max(top, drag.bounds.y + dy)) };
+    tab.view.setBounds(bounds);
+    tab.bounds = bounds;
+    drag.target = layout.dropTarget(this.#layout, pointer.x + this.#animator.value, pointer.y - top);
+    const marker = layout.dropMarker(this.#layout, drag.target, height, this.#config.gap);
+    this.#win.webContents.send(IPC.dropMarker, { x: Math.round(marker.x - this.#animator.value), y: Math.round(marker.y + top), width: marker.width, height: marker.height });
+  }
+
+  /** Ends the drag: drops the tab at its target, or (cancelled, or never moved) leaves it where it was. */
+  #endDrag(drop: boolean): void {
+    const drag = this.#drag;
+    if (!drag) return;
+    clearInterval(drag.timer);
+    this.#drag = undefined;
+    if (this.#win.isDestroyed()) return;
+    this.#win.webContents.send(IPC.dropMarker, null);
+    if (!drag.contents.isDestroyed()) drag.contents.send(IPC.dragCancelled);
+    if (!drag.moved) return; // a Mod+click: the press already focused the tab
+    const target = drag.target;
+    const offset = this.#animator.value;
+    const before = this.#workspaces;
+    if (drop && target) {
+      this.#apply((state) => layout.updateActive(state, (strip) => layout.setViewOffset(layout.moveTab(strip, drag.tabId, target), offset)));
+    }
+    if (this.#workspaces === before) this.#relayout(true); // nothing moved: the view glides back
+    // The dragged view's bounds were set by hand: make sure the next frame puts it in place.
+    const tab = this.#tabs.get(drag.tabId);
+    if (tab) tab.bounds = undefined;
+    this.#applyFrame(this.#animator.value);
+  }
+
   /** Scrolls the strip with the fingers; when the swipe ends, it settles on a column (#endPan). */
   #pan(delta: number): void {
     if (this.#overview || this.#switch || this.#switchFrom || this.#state.columns.length === 0) return;
@@ -553,6 +677,7 @@ export class Strip {
     this.#panOffset = Math.min(max, Math.max(0, (this.#panOffset ?? this.#animator.value) + delta));
     this.#animator.jumpTo(this.#panOffset);
     clearTimeout(this.#panTimer);
+    if (this.#drag) clearInterval(this.#drag.timer);
     this.#panTimer = setTimeout(() => this.#endPan(), GESTURE_GAP_MS);
   }
 
@@ -1195,8 +1320,9 @@ export class Strip {
         }
       }
       const bounds = { x: Math.round(rect.x - offset), y: rect.y + this.#topInset(), width: rect.width, height: rect.height };
-      if (rect.focused && !this.#overview && !this.#switch) ring = bounds;
-      if (visible && !sameRect(bounds, tab.bounds)) {
+      const dragged = this.#drag?.moved === true && this.#drag.tabId === rect.tabId;
+      if (rect.focused && !this.#overview && !this.#switch && !this.#drag?.moved) ring = bounds;
+      if (visible && !dragged && !sameRect(bounds, tab.bounds)) {
         tab.view.setBounds(bounds);
         tab.bounds = bounds;
       }

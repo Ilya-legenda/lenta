@@ -61,6 +61,13 @@ window.shell.onState((state) => {
   emptyHint.textContent = state.emptyHint ?? '';
 });
 
+const dropMarker = document.getElementById('drop-marker')!;
+window.shell.onDropMarker((rect) => {
+  dropMarker.hidden = rect === null;
+  if (!rect) return;
+  Object.assign(dropMarker.style, { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+});
+
 window.shell.onFocusShell(() => {
   if (document.activeElement === urlField) urlField.blur();
 });

@@ -374,6 +374,18 @@ body {
   display: none;
 }
 
+/* Where a dragged tab would land: a bar in the gap between tabs (views never cover the gaps). */
+#drop-marker {
+  position: fixed;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+#drop-marker[hidden] {
+  display: none;
+}
+
 /* Overview: zoomed-out strip of snapshots, below the top bar. */
 #overview {
   position: fixed;
