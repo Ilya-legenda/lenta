@@ -32,6 +32,7 @@ describe('parseConfig', () => {
       animationMs: 0,
       discardAfterMinutes: 0.5,
       adblock: false,
+      swipeStrip: false,
     });
     assert.deepEqual(warnings, []);
     assert.deepEqual(config, {
@@ -44,6 +45,7 @@ describe('parseConfig', () => {
       discardAfterMinutes: 0.5,
       binds: DEFAULT_CONFIG.binds,
       adblock: false,
+      swipeStrip: false,
     });
   });
 

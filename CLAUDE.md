@@ -259,6 +259,35 @@ rendered to `build/icon.png` by `npm run icon` (Electron offscreen render; captu
 hidden transparent window fails with UnknownVizError). `npm audit` moderate findings are all
 inside electron-builder's tooling; production deps are clean.
 
+## Mouse and touchpad
+
+- **Where the wheel is caught:** in the pages, not in main. Electron's `before-mouse-event` never
+  sees wheel events (only clicks and moves), and `input-event` reports them without deltas.
+  `preload/wheel.ts` (shared by the tab preload and the shell preload) listens with `passive:
+  false`. With a modifier held, it asks main synchronously (`input:wheel`, `sendSync`) and
+  cancels the event if main says it's lenta's. Without one, a sideways swipe the page can't use
+  (decided at the gesture's first event: `scrollsSideways` along the composed path, or
+  `defaultPrevented`) goes to `input:wheel-pan`. Plain scrolling never waits on main. Not in
+  cross-origin iframes (main-frame preload).
+- **`main/wheel.ts` (`WheelGestures`, pure):** a gesture is events < 150 ms apart (momentum
+  included), classified at its first event: Mod + sideways → `pan`; a matching wheel binding →
+  `bind`; else `pass`. Chromium's DOM can't tell a touchpad from a mouse, so steps count
+  `wheelDelta / 120` "ticks" (a notch = 1, ~40 px of touchpad on macOS = 1, verified on real
+  hardware). Bindings with `cooldown-ms` (workspaces) fire once per gesture; others fire per
+  tick. Shift + wheel turned sideways by macOS maps back to the vertical binding.
+- **Wheel binds:** niri's `WheelScrollDown/Up/Left/Right` key names, `cooldown-ms=N` property
+  (`Binding.cooldownMs`); a wheel needs a non-Shift modifier ("would block scrolling"); not in the
+  cheat sheet. Defaults are niri's (Mod = workspaces, Mod+Shift = columns, Mod+Ctrl = move).
+  `new-binds.ts` offers them as one group ("mouse wheel", offered-key `wheel`) to configs that
+  bind no wheel at all.
+- **Pan (`Strip.#pan` / `#endPan`):** the animator jumps with the fingers (clamped to the
+  strip). When the gesture ends, `snapView(layout, offset, w, gap, direction)` (core) picks the
+  next column edge in the direction travelled (summed finger deltas; < 8 px = nearest). If the
+  view can't move (everything fits, or at the end), the swipe moves focus a column instead.
+- **Mouse back / forward buttons:** the tab preload's `mouseup` with button 3/4 →
+  `tab:mouse-history`.
+- `LENTA_DEBUG_WHEEL=1` logs every wheel event main gets and what it made of it.
+
 ## Ad blocker
 
 `@ghostery/adblocker-electron` (MPL-2.0) supplies the engine only; lenta wires it into the

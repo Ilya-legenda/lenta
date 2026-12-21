@@ -78,13 +78,23 @@ export interface KeyInput {
 export type ModToken = 'mod' | 'primary' | 'shift' | 'alt' | 'ctrl' | 'super';
 
 export interface Binding {
-  /** Physical key (`KeyboardEvent.code`), layout- and Option-independent. */
+  /** Physical key (`KeyboardEvent.code`), layout- and Option-independent; or a wheel direction (`WheelScrollDown`, …). */
   readonly code: string;
   /** Exactly these modifiers must be held, no others. */
   readonly mods: readonly ModToken[];
   readonly action: Action;
   /** Limit to macOS or to everything else; both when absent. */
   readonly platform?: 'mac' | 'other';
+  /** Wheel bindings: at most one action per this many ms (or per touchpad swipe), like niri's `cooldown-ms`. */
+  readonly cooldownMs?: number;
+}
+
+/** The wheel "keys" of a binding, niri's names: a scroll in that direction with the modifiers held. */
+export const WHEEL_CODES = ['WheelScrollDown', 'WheelScrollUp', 'WheelScrollLeft', 'WheelScrollRight'] as const;
+export type WheelCode = (typeof WHEEL_CODES)[number];
+
+export function isWheelCode(code: string): code is WheelCode {
+  return (WHEEL_CODES as readonly string[]).includes(code);
 }
 
 /**
@@ -129,6 +139,20 @@ export const BINDINGS: readonly Binding[] = [
   { code: 'PageUp', mods: ['mod', 'shift'], action: 'move-workspace-up' },
   ...NUMBERED,
 
+  // Mouse wheel and touchpad, niri's defaults. The cooldown makes one notch, or one swipe, one step.
+  { code: 'WheelScrollDown', mods: ['mod'], action: 'focus-workspace-down', cooldownMs: 150 },
+  { code: 'WheelScrollUp', mods: ['mod'], action: 'focus-workspace-up', cooldownMs: 150 },
+  { code: 'WheelScrollDown', mods: ['mod', 'ctrl'], action: 'move-column-to-workspace-down', cooldownMs: 150 },
+  { code: 'WheelScrollUp', mods: ['mod', 'ctrl'], action: 'move-column-to-workspace-up', cooldownMs: 150 },
+  { code: 'WheelScrollRight', mods: ['mod'], action: 'focus-column-right' },
+  { code: 'WheelScrollLeft', mods: ['mod'], action: 'focus-column-left' },
+  { code: 'WheelScrollRight', mods: ['mod', 'ctrl'], action: 'move-column-right' },
+  { code: 'WheelScrollLeft', mods: ['mod', 'ctrl'], action: 'move-column-left' },
+  { code: 'WheelScrollDown', mods: ['mod', 'shift'], action: 'focus-column-right' },
+  { code: 'WheelScrollUp', mods: ['mod', 'shift'], action: 'focus-column-left' },
+  { code: 'WheelScrollDown', mods: ['mod', 'ctrl', 'shift'], action: 'move-column-right' },
+  { code: 'WheelScrollUp', mods: ['mod', 'ctrl', 'shift'], action: 'move-column-left' },
+
   { code: 'KeyF', mods: ['primary'], action: 'find' },
   { code: 'Equal', mods: ['primary'], action: 'zoom-in' },
   { code: 'Equal', mods: ['primary', 'shift'], action: 'zoom-in' },
@@ -171,12 +195,16 @@ function appliesTo(binding: Binding, platform: string): boolean {
  * first matching binding wins.
  */
 export function matchAction(input: KeyInput, mod: ModKey, platform: string, bindings: readonly Binding[] = BINDINGS): Action | undefined {
-  if (input.type !== 'keyDown') return undefined;
+  return input.type === 'keyDown' ? matchBinding(input, mod, platform, bindings)?.action : undefined;
+}
+
+/** The first binding for `input.code` with exactly its modifiers held (keys and wheel alike). */
+export function matchBinding(input: Omit<KeyInput, 'type'>, mod: ModKey, platform: string, bindings: readonly Binding[] = BINDINGS): Binding | undefined {
   return bindings.find((b) => {
     if (b.code !== input.code || !appliesTo(b, platform)) return false;
     const need = resolve(b.mods, mod, platform);
     return need.alt === input.alt && need.ctrl === input.control && need.meta === input.meta && need.shift === input.shift;
-  })?.action;
+  });
 }
 
 /** Bindings in effect on a platform as `code+modifiers` keys (for conflict checks). */

@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/constants.ts';
+import { listenForWheel } from './wheel.ts';
 import type { Bar, DownloadInfo, FindResult, OverviewPayload, ScreenRect, ShellApi, ShellState, WorkspaceSwitchPayload } from '../shared/shell-api.ts';
 
 const api: ShellApi = {
@@ -80,3 +81,6 @@ const api: ShellApi = {
 };
 
 contextBridge.exposeInMainWorld('shell', api);
+
+// Mod+wheel and swipes over the top bar and the gaps between tabs.
+listenForWheel();

@@ -8,6 +8,7 @@ import {
   cycleWidth,
   focusLeft,
   setViewOffset,
+  snapView,
   toggleMaximize,
 } from './index.ts';
 import type { LayoutState } from './index.ts';
@@ -127,5 +128,34 @@ describe('empty strip', () => {
     assert.deepEqual(layout.columns, []);
     assert.equal(layout.scrollOffset, 42);
     assert.equal(layout.stripWidth, 0);
+  });
+});
+
+describe('snapView (where a touchpad swipe settles)', () => {
+  // Four half-width columns at x = 8, 504, 1000, 1496; the strip is 1992 wide.
+  const four = computeLayout(strip('a', 'b', 'c', 'd'), W, H, GAP);
+
+  it('settles on the nearest column edge and focuses the visible column nearest the centre', () => {
+    assert.deepEqual(snapView(four, 300, W, GAP), { offset: 496, column: 1 });
+    assert.deepEqual(snapView(four, 200, W, GAP), { offset: 0, column: 0 });
+    assert.deepEqual(snapView(four, 700, W, GAP), { offset: 496, column: 1 });
+    assert.deepEqual(snapView(four, 800, W, GAP), { offset: 992, column: 2 });
+  });
+
+  it('moves on to the next column edge in the direction of the scroll, however short', () => {
+    assert.deepEqual(snapView(four, 40, W, GAP, 1), { offset: 496, column: 1 });
+    assert.deepEqual(snapView(four, 900, W, GAP, 1), { offset: 992, column: 2 });
+    assert.deepEqual(snapView(four, 950, W, GAP, -1), { offset: 496, column: 1 });
+    assert.deepEqual(snapView(four, 992, W, GAP, 1), { offset: 992, column: 2 }, 'at the end: nowhere further');
+  });
+
+  it('stays within the strip', () => {
+    assert.deepEqual(snapView(four, -50, W, GAP), { offset: 0, column: 0 });
+    assert.deepEqual(snapView(four, 5000, W, GAP), { offset: 992, column: 2 });
+  });
+
+  it('keeps a strip narrower than the viewport at 0', () => {
+    assert.deepEqual(snapView(computeLayout(strip('a'), W, H, GAP), 120, W, GAP), { offset: 0, column: 0 });
+    assert.deepEqual(snapView(computeLayout(createLayout(), W, H, GAP), 120, W, GAP), { offset: 0, column: 0 });
   });
 });

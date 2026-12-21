@@ -14,6 +14,7 @@ import { describeKeys, originOf, type SiteKey } from './permissions.ts';
 import type { SitePermissions } from './site-permissions.ts';
 import { chordLabel } from './binds.ts';
 import { matchAction, workspaceNumberAction, type Action } from './keybindings.ts';
+import { GESTURE_GAP_MS, WheelGestures, type WheelInput } from './wheel.ts';
 import { trimHistory, type Session, type SessionColumn, type SessionTab, type SessionWorkspace, type TabHistory } from './session.ts';
 import { SnapshotStore } from './snapshots.ts';
 import { resolveInput } from './url-input.ts';
@@ -32,6 +33,10 @@ const SNAPSHOT_INTERVAL_MS = 10_000;
 const OVERVIEW_CAPTURE_BUDGET_MS = 400;
 /** A workspace switch waits at most this long for full-size captures of the outgoing tabs. */
 const SWITCH_CAPTURE_BUDGET_MS = 150;
+/** A swipe shorter than this settles on the nearest column; a longer one on the next one its way. */
+const PAN_MIN_TRAVEL_PX = 8;
+/** LENTA_DEBUG_WHEEL=1 logs every wheel event pages hand over and what main made of it. */
+const DEBUG_WHEEL = process.env['LENTA_DEBUG_WHEEL'] === '1';
 /** The shield's blocked count is pushed to the top bar at most this often. */
 const ADBLOCK_COUNT_INTERVAL_MS = 250;
 
@@ -155,6 +160,12 @@ export class Strip {
   #switchFrom: { readonly fromId: WorkspaceId; readonly tiles: Promise<SwitchTile[]> } | undefined;
   /** Increments per switch; a newer switch supersedes an older one still capturing. */
   #switchToken = 0;
+  readonly #wheel = new WheelGestures();
+  /** While a swipe scrolls the strip: where the view started, where it is, and how far the fingers went. */
+  #panStart: number | undefined;
+  #panOffset: number | undefined;
+  #panTravel = 0;
+  #panTimer: ReturnType<typeof setTimeout> | undefined;
   /** Recently closed tabs, newest last: where they were and what to restore. */
   #closed: { readonly placement: layout.TabPlacement; readonly saved: SessionTab }[] = [];
   /** Tab the find bar is searching; undefined while find is closed. */
@@ -194,6 +205,7 @@ export class Strip {
 
     const shell = win.webContents;
     this.attachKeybindings(shell);
+    this.#attachWheel(shell, () => true);
     shell.on('did-finish-load', () => {
       this.#sendRing(this.#lastRing, true);
       this.#pushShellState(true);
@@ -403,6 +415,14 @@ export class Strip {
       if (this.#currentTab(id, contents)) this.#removeTab(id);
     });
     this.attachKeybindings(contents);
+    // Only a tab on screen: a hidden one can't be under the pointer, but its page could still send.
+    this.#attachWheel(contents, () => this.#currentTab(id, contents)?.visible === true);
+    // The mouse's back / forward side buttons (see tab-preload.ts).
+    contents.ipc.on(IPC.mouseHistory, (_event, direction: unknown) => {
+      if (!this.#currentTab(id, contents)) return;
+      if (direction === 'back' && contents.navigationHistory.canGoBack()) contents.navigationHistory.goBack();
+      else if (direction === 'forward' && contents.navigationHistory.canGoForward()) contents.navigationHistory.goForward();
+    });
 
     this.#win.contentView.addChildView(view);
     if (lazy) view.setVisible(false);
@@ -502,6 +522,61 @@ export class Strip {
       const action = matchAction(input, this.#config.mod, process.platform, this.#config.binds);
       if (action && this.dispatch(action)) event.preventDefault();
     });
+  }
+
+  /**
+   * Wheel gestures a page (a tab or the shell) hands over (preload/wheel.ts): with a modifier
+   * held, wheel.ts decides synchronously whether they're ours (then the page doesn't scroll) and
+   * what to do; plain sideways swipes the page couldn't use scroll the strip.
+   */
+  #attachWheel(contents: WebContents, isCurrent: () => boolean): void {
+    contents.ipc.on(IPC.wheel, (event, raw: unknown) => {
+      const input = parseWheelInput(raw);
+      const result = input && isCurrent() ? this.#wheel.handle(input, this.#config.binds, this.#config.mod, process.platform) : { kind: 'pass' as const };
+      if (DEBUG_WHEEL) console.log(`lenta wheel: ${JSON.stringify({ ...input, result })}`);
+      event.returnValue = result.kind !== 'pass';
+      if (result.kind === 'action') this.dispatch(result.action);
+      else if (result.kind === 'pan') this.#pan(result.delta);
+    });
+    contents.ipc.on(IPC.wheelPan, (_event, delta: unknown) => {
+      if (DEBUG_WHEEL) console.log(`lenta wheel-pan: ${JSON.stringify({ delta })}`);
+      if (this.#config.swipeStrip && isCurrent() && typeof delta === 'number' && Number.isFinite(delta)) this.#pan(delta);
+    });
+  }
+
+  /** Scrolls the strip with the fingers; when the swipe ends, it settles on a column (#endPan). */
+  #pan(delta: number): void {
+    if (this.#overview || this.#switch || this.#switchFrom || this.#state.columns.length === 0) return;
+    const max = Math.max(0, this.#layout.stripWidth - this.#viewport().width);
+    this.#panStart ??= this.#animator.value;
+    this.#panTravel += delta;
+    this.#panOffset = Math.min(max, Math.max(0, (this.#panOffset ?? this.#animator.value) + delta));
+    this.#animator.jumpTo(this.#panOffset);
+    clearTimeout(this.#panTimer);
+    this.#panTimer = setTimeout(() => this.#endPan(), GESTURE_GAP_MS);
+  }
+
+  /** The swipe (and its momentum) is over: glide to the nearest column edge and focus a column there. */
+  #endPan(): void {
+    const offset = this.#panOffset;
+    const start = this.#panStart ?? offset;
+    const travelled = this.#panTravel;
+    this.#panOffset = this.#panStart = undefined;
+    this.#panTravel = 0;
+    if (offset === undefined || start === undefined || this.#overview || this.#switch || this.#switchFrom || this.#win.isDestroyed()) return;
+    // Moved on by more than a jitter: settle on the next column that way, not back where it came from.
+    const direction = Math.abs(travelled) < PAN_MIN_TRAVEL_PX ? 0 : travelled > 0 ? 1 : -1;
+    const snap = layout.snapView(this.#layout, offset, this.#viewport().width, this.#config.gap, direction);
+    // Nowhere to scroll (everything fits, or at the end): the swipe moves focus instead, so it never does nothing.
+    if (direction !== 0 && Math.abs(snap.offset - start) < 0.5) {
+      const before = this.#workspaces;
+      this.#apply((state) => layout.updateActive(state, direction > 0 ? layout.focusRight : layout.focusLeft));
+      if (this.#workspaces === before) this.#relayout(true); // at the last column: just glide back
+      return;
+    }
+    const before = this.#workspaces;
+    this.#apply((state) => layout.updateActive(state, (strip) => layout.setViewOffset(layout.focusColumn(strip, snap.column), snap.offset)));
+    if (this.#workspaces === before) this.#relayout(true); // same column and offset as before: still glide back
   }
 
   /** Runs `action`; returns false for actions not implemented yet so the key passes through. */
@@ -1233,6 +1308,7 @@ export class Strip {
     clearInterval(this.#discardTimer);
     clearTimeout(this.#adblockCountTimer);
     clearTimeout(this.#switch?.timer);
+    clearTimeout(this.#panTimer);
     // WebContentsView contents are not destroyed with the window. Clear first so the
     // resulting 'destroyed' events are no-ops.
     const tabs = [...this.#tabs.values()];
@@ -1241,6 +1317,16 @@ export class Strip {
       if (!tab.view.webContents.isDestroyed()) tab.view.webContents.close();
     }
   }
+}
+
+/** A wheel event from a preload (preload/wheel.ts), checked field by field. */
+function parseWheelInput(raw: unknown): WheelInput | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const r = raw as Record<string, unknown>;
+  const numbers = ['deltaX', 'deltaY', 'ticksX', 'ticksY', 'time'] as const;
+  const flags = ['alt', 'control', 'meta', 'shift'] as const;
+  if (!numbers.every((k) => typeof r[k] === 'number' && Number.isFinite(r[k])) || !flags.every((k) => typeof r[k] === 'boolean')) return undefined;
+  return r as unknown as WheelInput;
 }
 
 function activeId(state: WorkspacesState): WorkspaceId {

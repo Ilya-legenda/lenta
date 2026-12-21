@@ -10,6 +10,7 @@ export {
   cycleWidth,
   expelFromColumn,
   findTab,
+  focusColumn,
   focusDown,
   focusLeft,
   focusRight,
@@ -25,7 +26,7 @@ export {
   toggleMaximize,
 } from './operations.ts';
 export type { LayoutOptions, TabPlacement, TabPosition } from './operations.ts';
-export { columnWidth, computeLayout } from './compute-layout.ts';
+export { columnWidth, computeLayout, snapView } from './compute-layout.ts';
 export { restoreLayout } from './restore.ts';
 export type { ColumnSpec } from './restore.ts';
 export {

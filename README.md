@@ -94,6 +94,25 @@ is AltGr, and some keyboard layouts type characters with it. `focus-window-or-wo
 `-up` (the next tab in the column, or the next workspace from its end) can be bound in
 `config.kdl`.
 
+**Mouse and touchpad**, like niri:
+
+| Gesture | Action |
+|---------|--------|
+| Two-finger sideways swipe | Scroll the strip with your fingers; it settles on the next column that way. Where the page under the pointer can scroll sideways itself (a carousel, a wide table), it gets the swipe instead. If everything fits, the swipe moves focus to the next column |
+| `Mod` + sideways swipe | The same, wherever the pointer is |
+| `Mod` + swipe or wheel up / down | Workspace above / below: one per swipe |
+| `Mod+Shift` + wheel | Focus column left / right, a column per notch |
+| `Mod+Ctrl` + wheel up / down | Move the column to the workspace above / below |
+| `Mod+Ctrl` (+ `Shift`) + wheel | Move the column left / right |
+| Mouse back / forward buttons | Back / forward |
+
+The wheel bindings live in `binds` too, with niri's names: `Mod+WheelScrollDown cooldown-ms=150 {
+focus-workspace-down; }` (`WheelScrollUp`, `WheelScrollLeft`, `WheelScrollRight`; `cooldown-ms`
+makes one swipe or one burst of notches a single step). They work over the page, the top bar and
+the gaps between tabs, but not inside another site's iframe. `gestures { swipe-strip #false }`
+in [config.kdl](#configuration) keeps plain sideways swipes for pages (`Mod` + swipe still
+scrolls the strip).
+
 **Browser keys** use the platform's usual modifier, **Cmd** on macOS and **Ctrl** elsewhere,
 so they never clash with `Mod`:
 
@@ -183,6 +202,10 @@ tabs {
     discard-after-minutes 30
 }
 
+gestures {
+    swipe-strip #true      // #false: a sideways swipe scrolls the strip only with Mod
+}
+
 adblock {
     enabled #true          // #false turns the ad blocker off everywhere
 }
@@ -198,6 +221,7 @@ adblock {
 | `search-url` | Search engine URL; `%s` is replaced by the query |
 | `binds` | Key bindings; see [Keybindings](#keybindings) |
 | `tabs.discard-after-minutes` | Unload tabs hidden this long to save memory; they reload when shown again (0 = never). The focused tab, tabs playing audio and tabs you typed into in the last 30 minutes are never unloaded |
+| `gestures.swipe-strip` | A two-finger sideways swipe scrolls the strip where the page can't scroll sideways: `#true` (default) or `#false` (only with `Mod`) |
 | `adblock.enabled` | The built-in ad and tracker blocker: `#true` (default) or `#false`. KDL v2 writes booleans with a `#` |
 
 **Changes apply as soon as you save the file**, like in niri: gaps and widths relayout at once

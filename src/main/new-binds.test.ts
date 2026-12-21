@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseConfigKdl, renderConfigKdl } from './config-kdl.ts';
 import { DEFAULT_CONFIG } from './config.ts';
-import { matchAction, type Action, type KeyInput } from './keybindings.ts';
+import { matchAction, type KeyInput } from './keybindings.ts';
 import { appendBinds, missingNewBinds, OfferedBinds } from './new-binds.ts';
 
 /** A config.kdl written by lenta 0.3.0: its own binds, from before the ad blocker and workspaces. */
@@ -17,7 +17,7 @@ const OLD_BINDS = `binds {
 }
 `;
 const oldBinds = parseConfigKdl(OLD_BINDS).config.binds;
-const none = new Set<Action>();
+const none = new Set<string>();
 const key = (code: string, mods: Partial<Omit<KeyInput, 'code' | 'type'>> = {}): KeyInput => ({ type: 'keyDown', code, alt: false, control: false, meta: false, shift: false, ...mods });
 
 describe('missingNewBinds', () => {
@@ -31,14 +31,14 @@ describe('missingNewBinds', () => {
     // Older actions the user left out were removed on purpose: never offered.
     assert.ok(!actions.has('close-tab'));
     assert.ok(!actions.has('zoom-in'));
-    assert.equal(summary, 'workspaces (⌥U, ⌥I, …), ad blocker (⌥B)');
-    assert.equal(missingNewBinds(oldBinds, 'alt', 'darwin', none).names, 'workspaces, ad blocker');
+    assert.equal(summary, 'workspaces (⌥U, ⌥I, …), ad blocker (⌥B), mouse wheel (⌥Wheel↓, ⌥Wheel↑, …)');
+    assert.equal(missingNewBinds(oldBinds, 'alt', 'darwin', none).names, 'workspaces, ad blocker, mouse wheel');
   });
 
   it('follows the platform: no Mod+Ctrl+letter outside macOS', () => {
     const { binds, summary } = missingNewBinds(oldBinds, 'alt', 'win32', none);
-    assert.ok(binds.every((b) => !b.mods.includes('ctrl') || b.code.startsWith('Page')));
-    assert.equal(summary, 'workspaces (Alt+U, Alt+I, …), ad blocker (Alt+B)');
+    assert.ok(binds.every((b) => !b.mods.includes('ctrl') || b.code.startsWith('Page') || b.code.startsWith('Wheel')));
+    assert.equal(summary, 'workspaces (Alt+U, Alt+I, …), ad blocker (Alt+B), mouse wheel (Alt+Wheel↓, Alt+Wheel↑, …)');
   });
 
   it('skips actions the user already binds, and keys the user already uses', () => {
@@ -47,7 +47,7 @@ describe('missingNewBinds', () => {
         Mod+B { back; }
         Mod+U { reload; }
     }`).config.binds;
-    const { binds } = missingNewBinds(custom, 'alt', 'darwin', none);
+    const binds = missingNewBinds(custom, 'alt', 'darwin', none).binds.filter((b) => !b.code.startsWith('Wheel'));
     assert.ok(!binds.some((b) => b.action === 'focus-workspace-down'), 'already bound to another key');
     assert.ok(!binds.some((b) => b.action === 'toggle-adblock-for-site'), 'Mod+B is taken');
     assert.ok(!binds.some((b) => b.code === 'KeyU' && b.mods.length === 1), 'Mod+U is taken');
@@ -56,7 +56,16 @@ describe('missingNewBinds', () => {
 
   it('offers nothing twice', () => {
     const first = missingNewBinds(oldBinds, 'alt', 'darwin', none);
-    assert.deepEqual(missingNewBinds(oldBinds, 'alt', 'darwin', new Set(first.binds.map((b) => b.action))), { binds: [], summary: '', names: '' });
+    assert.deepEqual(missingNewBinds(oldBinds, 'alt', 'darwin', new Set(first.keys)), { binds: [], summary: '', names: '', keys: [] });
+  });
+
+  it('offers the wheel as a whole, only to configs that bind no wheel at all', () => {
+    const wheel = (binds: ReturnType<typeof missingNewBinds>) => binds.binds.filter((b) => b.code.startsWith('Wheel'));
+    assert.equal(wheel(missingNewBinds(oldBinds, 'alt', 'darwin', none)).length, 12, 'even though their actions have keys');
+    const withWheel = parseConfigKdl('binds { Mod+WheelScrollDown { focus-column-right; } }').config.binds;
+    assert.equal(wheel(missingNewBinds(withWheel, 'alt', 'darwin', none)).length, 0);
+    assert.equal(wheel(missingNewBinds(oldBinds, 'alt', 'darwin', new Set(['wheel']))).length, 0);
+    assert.ok(missingNewBinds(oldBinds, 'alt', 'darwin', none).keys.includes('wheel'));
   });
 
   it('offers nothing to a config already up to date', () => {
@@ -71,7 +80,8 @@ describe('appendBinds', () => {
     const { binds } = missingNewBinds(oldBinds, 'alt', 'darwin', none);
     const next = appendBinds(text, binds, 'Added by lenta 0.4.0: workspaces, ad blocker');
     assert.ok(next.startsWith(`// mine\ninput { mod-key "Alt"; }\n\nbinds {\n    Mod+H { focus-column-left; }`));
-    assert.ok(next.endsWith('    Mod+Ctrl+9 { move-column-to-workspace 9; }\n}\n\ntabs { discard-after-minutes 5; }\n'));
+    assert.ok(next.endsWith('    Mod+Ctrl+Shift+WheelScrollUp { move-column-left; }\n}\n\ntabs { discard-after-minutes 5; }\n'));
+    assert.match(next, /^ {4}Mod\+WheelScrollDown cooldown-ms=150 \{ focus-workspace-down; \}$/m);
     assert.match(next, /\n {4}Primary\+F \{ find; \}\n\n {4}\/\/ Added by lenta 0\.4\.0: workspaces, ad blocker\n {4}Mod\+B \{ toggle-adblock-for-site; \}\n {4}Mod\+U \{ focus-workspace-down; \}\n/);
     const { config, errors } = parseConfigKdl(next);
     assert.deepEqual(errors, []);
@@ -79,6 +89,7 @@ describe('appendBinds', () => {
     assert.equal(matchAction(key('KeyU', { alt: true }), 'alt', 'darwin', config.binds), 'focus-workspace-down');
     assert.equal(matchAction(key('Digit3', { alt: true, control: true }), 'alt', 'darwin', config.binds), 'move-column-to-workspace-3');
     assert.equal(matchAction(key('KeyH', { alt: true }), 'alt', 'darwin', config.binds), 'focus-column-left');
+    assert.ok(config.binds.some((b) => b.code === 'WheelScrollDown' && b.cooldownMs === 150), 'cooldown-ms survives the round trip');
   });
 
   it('works on a one-line or empty binds section', () => {
@@ -101,8 +112,8 @@ describe('OfferedBinds', () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'lenta-offered-'));
     new OfferedBinds(dir).add(['focus-workspace-down', 'toggle-adblock-for-site']);
     const again = new OfferedBinds(dir);
-    assert.ok(again.actions.has('focus-workspace-down'));
-    assert.ok(again.actions.has('toggle-adblock-for-site'));
-    assert.ok(!again.actions.has('move-workspace-up'));
+    assert.ok(again.keys.has('focus-workspace-down'));
+    assert.ok(again.keys.has('toggle-adblock-for-site'));
+    assert.ok(!again.keys.has('move-workspace-up'));
   });
 });

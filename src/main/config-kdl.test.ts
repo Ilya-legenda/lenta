@@ -7,7 +7,7 @@ const close = (a: readonly number[], b: readonly number[]) => a.length === b.len
 
 /** The built-in bindings as written into a config.kdl generated on `platform` (no platform tag). */
 const writtenDefaults = (platform: string) =>
-  DEFAULT_CONFIG.binds.filter((b) => !b.platform || (b.platform === 'mac') === (platform === 'darwin')).map(({ code, mods, action }) => ({ mods, code, action }));
+  DEFAULT_CONFIG.binds.filter((b) => !b.platform || (b.platform === 'mac') === (platform === 'darwin')).map(({ code, mods, action, cooldownMs }) => ({ mods, code, action, ...(cooldownMs ? { cooldownMs } : {}) }));
 
 describe('parseConfigKdl', () => {
   it('reads every setting from niri-style KDL', () => {
@@ -26,6 +26,7 @@ describe('parseConfigKdl', () => {
       search-url "https://www.google.com/search?q=%s"
       tabs { discard-after-minutes 10; }
       adblock { enabled #false; }
+      gestures { swipe-strip #false; }
     `);
     assert.deepEqual(warnings, []);
     assert.deepEqual(config, {
@@ -38,6 +39,7 @@ describe('parseConfigKdl', () => {
       discardAfterMinutes: 10,
       binds: DEFAULT_CONFIG.binds,
       adblock: false,
+      swipeStrip: false,
     });
   });
 
@@ -108,7 +110,7 @@ describe('renderConfigKdl', () => {
   });
 
   it('round-trips custom values, including animations off and Super', () => {
-    const custom = { ...DEFAULT_CONFIG, mod: 'meta' as const, gap: 0, animationMs: 0, widthPresets: [0.5, 1], defaultWidthIndex: 1, searchUrl: 'https://example.com/?q=%s&x="y"', adblock: false };
+    const custom = { ...DEFAULT_CONFIG, mod: 'meta' as const, gap: 0, animationMs: 0, widthPresets: [0.5, 1], defaultWidthIndex: 1, searchUrl: 'https://example.com/?q=%s&x="y"', adblock: false, swipeStrip: false };
     const text = renderConfigKdl(custom, 'linux');
     assert.match(text, /mod-key "Super"/);
     assert.match(text, /^\s+off$/m);

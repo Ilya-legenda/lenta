@@ -163,7 +163,8 @@ export function focusDown(state: LayoutState): LayoutState {
   return focusRow(state, 1);
 }
 
-function focusColumn(state: LayoutState, index: number): LayoutState {
+/** Focuses the column at `index` (its remembered tab); no-op out of range. */
+export function focusColumn(state: LayoutState, index: number): LayoutState {
   if (index < 0 || index >= state.columns.length || index === state.focusedColumn) return state;
   return { ...state, focusedColumn: index };
 }

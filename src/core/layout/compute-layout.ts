@@ -61,3 +61,37 @@ export function computeLayout(state: LayoutState, viewportW: number, viewportH: 
 
   return { tabs, columns, scrollOffset, stripWidth: columns.length === 0 ? 0 : x };
 }
+
+/**
+ * Where a free scroll (a touchpad swipe, a wheel) settles, and which column it focuses. The
+ * offset puts some column's edge (plus its gap) flush with a viewport edge, within the strip: the
+ * next such offset in the scroll's `direction` (1 = right, -1 = left), so even a short swipe or
+ * one notch moves on by a column; the nearest one without a direction. The focused column is
+ * the fully visible one closest to the viewport's centre there (or the closest one at all).
+ */
+export function snapView(layout: Layout, offset: number, viewportW: number, gap: number, direction: -1 | 0 | 1 = 0): { offset: number; column: number } {
+  if (layout.columns.length === 0) return { offset: 0, column: 0 };
+  const max = Math.max(0, layout.stripWidth - viewportW);
+  const clampOffset = (value: number): number => Math.min(max, Math.max(0, value));
+  const candidates = layout.columns.flatMap((column) => [column.x - gap, column.x + column.width + gap - viewportW].map(clampOffset));
+  const ahead = direction === 0 ? [] : candidates.filter((c) => (direction > 0 ? c > offset + 0.5 : c < offset - 0.5));
+  const pool = ahead.length > 0 ? ahead : candidates;
+  let target = clampOffset(offset);
+  let best = Infinity;
+  for (const candidate of pool) {
+    if (Math.abs(candidate - offset) < best) {
+      best = Math.abs(candidate - offset);
+      target = candidate;
+    }
+  }
+  const centre = target + viewportW / 2;
+  const distance = (index: number): number => Math.abs(layout.columns[index]!.x + layout.columns[index]!.width / 2 - centre);
+  const indices = layout.columns.map((_, index) => index);
+  const visible = indices.filter((index) => {
+    const column = layout.columns[index]!;
+    return column.x - gap >= target - 0.5 && column.x + column.width + gap <= target + viewportW + 0.5;
+  });
+  const focusable = visible.length > 0 ? visible : indices;
+  const column = focusable.reduce((a, b) => (distance(b) < distance(a) ? b : a));
+  return { offset: target, column };
+}

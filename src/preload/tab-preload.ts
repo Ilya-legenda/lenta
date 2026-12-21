@@ -4,8 +4,10 @@
 // permission checks are yes/no, so an undecided permission would read as "denied" and sites
 // like webmail would never offer to enable notifications; here it reads as "default" /
 // "prompt", as in Chrome. Main answers from the remembered decisions for the frame's origin.
+// It also hands wheel gestures to main (see wheel.ts) and reports the mouse's back / forward buttons.
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/constants.ts';
+import { listenForWheel } from './wheel.ts';
 
 /** `native` = leave the browser's own answer (unknown permission, insecure page). */
 type State = 'granted' | 'denied' | 'prompt' | 'native';
@@ -31,6 +33,13 @@ if (location.protocol === 'file:' && location.pathname.endsWith('/renderer/newta
     );
   });
 }
+
+listenForWheel();
+
+// The mouse's back / forward side buttons.
+window.addEventListener('mouseup', (event) => {
+  if (event.button === 3 || event.button === 4) ipcRenderer.send(IPC.mouseHistory, event.button === 3 ? 'back' : 'forward');
+});
 
 contextBridge.executeInMainWorld({
   // Serialized into the page's world: must be self-contained. `state` is a bridged function

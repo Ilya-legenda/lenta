@@ -38,4 +38,8 @@ export const IPC = {
   // tab preload → main (sync)
   permissionState: 'tab:permission-state',
   cheatSheet: 'tab:cheat-sheet',
+  // tab and shell preloads → main
+  wheel: 'input:wheel',
+  wheelPan: 'input:wheel-pan',
+  mouseHistory: 'tab:mouse-history',
 } as const;

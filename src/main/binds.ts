@@ -1,7 +1,10 @@
 // `binds { … }` in config.kdl, niri-style. Pure; unit-tested.
 import type { Node } from '@bgotink/kdl';
 import { getLocation } from '@bgotink/kdl';
-import { BINDINGS, workspaceNumberAction, type Action, type Binding, type ModToken, type WorkspaceNumberAction } from './keybindings.ts';
+import { BINDINGS, isWheelCode, workspaceNumberAction, type Action, type Binding, type ModToken, type WorkspaceNumberAction } from './keybindings.ts';
+
+/** Longest `cooldown-ms` accepted on a bind. */
+const MAX_COOLDOWN_MS = 5000;
 
 /** Action names accepted in binds: lenta's own, plus niri's name where there's an equivalent. */
 const ACTIONS: Record<string, Exclude<Action, WorkspaceNumberAction>> = {
@@ -156,6 +159,10 @@ const NAMED_KEYS: Record<string, string> = {
   kp_add: 'NumpadAdd',
   kp_subtract: 'NumpadSubtract',
   kp_0: 'Numpad0',
+  wheelscrolldown: 'WheelScrollDown',
+  wheelscrollup: 'WheelScrollUp',
+  wheelscrollleft: 'WheelScrollLeft',
+  wheelscrollright: 'WheelScrollRight',
 };
 
 /** KeyboardEvent.code for a niri-style key name, or undefined. */
@@ -174,7 +181,19 @@ export function keyName(code: string): string {
   const entry = Object.entries(NAMED_KEYS).find(([, c]) => c === code);
   if (!entry) return code;
   // Prefer the CamelCase niri spelling for the common punctuation names.
-  const camel: Record<string, string> = { bracketleft: 'BracketLeft', bracketright: 'BracketRight', kp_add: 'KP_Add', kp_subtract: 'KP_Subtract', kp_0: 'KP_0', page_up: 'Page_Up', page_down: 'Page_Down' };
+  const camel: Record<string, string> = {
+    bracketleft: 'BracketLeft',
+    bracketright: 'BracketRight',
+    kp_add: 'KP_Add',
+    kp_subtract: 'KP_Subtract',
+    kp_0: 'KP_0',
+    page_up: 'Page_Up',
+    page_down: 'Page_Down',
+    wheelscrolldown: 'WheelScrollDown',
+    wheelscrollup: 'WheelScrollUp',
+    wheelscrollleft: 'WheelScrollLeft',
+    wheelscrollright: 'WheelScrollRight',
+  };
   return camel[entry[0]] ?? entry[0][0]!.toUpperCase() + entry[0].slice(1);
 }
 
@@ -190,8 +209,9 @@ export function parseChord(text: string): { mods: ModToken[]; code: string } {
   }
   const code = keyCode(key);
   if (!code) throw new Error(`unknown key "${key}" in "${text}"`);
-  const typing = !/^F\d+$/.test(code) && mods.every((m) => m === 'shift');
-  if (typing) throw new Error(`"${text}" has no modifier, so it would block typing (only F-keys may go without one)`);
+  const bare = !/^F\d+$/.test(code) && mods.every((m) => m === 'shift');
+  if (bare && isWheelCode(code)) throw new Error(`"${text}" has no modifier, so it would block scrolling`);
+  if (bare) throw new Error(`"${text}" has no modifier, so it would block typing (only F-keys may go without one)`);
   return { mods, code };
 }
 
@@ -230,6 +250,11 @@ export function parseBinds(nodes: readonly Node[]): { binds: Binding[]; errors: 
       errors.push(`binds: ${action.error} for "${name}"${at}`);
       continue;
     }
+    const cooldown = node.getProperty('cooldown-ms');
+    if (cooldown !== undefined && (typeof cooldown !== 'number' || !Number.isInteger(cooldown) || cooldown < 0 || cooldown > MAX_COOLDOWN_MS)) {
+      errors.push(`binds: cooldown-ms for "${name}" must be a whole number of ms from 0 to ${MAX_COOLDOWN_MS}${at}`);
+      continue;
+    }
     const key = chordKey(chord);
     if (seen.has(key)) {
       const first = seen.get(key);
@@ -237,7 +262,7 @@ export function parseBinds(nodes: readonly Node[]): { binds: Binding[]; errors: 
       continue;
     }
     seen.set(key, line);
-    binds.push({ ...chord, action });
+    binds.push({ ...chord, action, ...(typeof cooldown === 'number' && cooldown > 0 ? { cooldownMs: cooldown } : {}) });
   }
   return { binds, errors };
 }
@@ -252,7 +277,8 @@ export function chordText(binding: Pick<Binding, 'mods' | 'code'>): string {
 
 /** One line of a `binds` block, indented: `    Mod+3 { focus-workspace 3; }`. */
 export function bindKdlLine(binding: Binding): string {
-  return `    ${chordText(binding)} { ${actionKdl(binding.action)}; }`;
+  const cooldown = binding.cooldownMs ? ` cooldown-ms=${binding.cooldownMs}` : '';
+  return `    ${chordText(binding)}${cooldown} { ${actionKdl(binding.action)}; }`;
 }
 
 /** The `binds { … }` block for config.kdl: the built-in bindings that apply on `platform`. */
@@ -266,6 +292,7 @@ const KEY_LABELS: Record<string, string> = {
   Comma: ',', Period: '.', Slash: '/', Backslash: '\\', Semicolon: ';', Quote: "'", Backquote: '`',
   Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']',
   ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', PageUp: 'PgUp', PageDown: 'PgDn',
+  WheelScrollDown: 'Wheel↓', WheelScrollUp: 'Wheel↑', WheelScrollLeft: 'Wheel←', WheelScrollRight: 'Wheel→',
   Enter: 'Enter', Tab: 'Tab', Space: 'Space', Escape: 'Esc', Backspace: '⌫', Delete: 'Del',
   NumpadAdd: 'Num+', NumpadSubtract: 'Num-', Numpad0: 'Num0',
 };
@@ -320,7 +347,8 @@ const CHEAT_SHEET: readonly { actions: readonly (readonly [Action, string])[]; t
  * to each of its actions; rows whose actions are all unbound are left out.
  */
 export function cheatSheet(binds: readonly Binding[], mod: 'alt' | 'ctrl' | 'meta', platform: string): CheatSheetRow[] {
-  const applicable = binds.filter((b) => !b.platform || (b.platform === 'mac') === (platform === 'darwin'));
+  // Keys only: the wheel bindings repeat actions that already have keys.
+  const applicable = binds.filter((b) => !isWheelCode(b.code) && (!b.platform || (b.platform === 'mac') === (platform === 'darwin')));
   return CHEAT_SHEET.flatMap(({ actions, together }) => {
     const bound = actions.flatMap(([action, label]) => {
       const binding = applicable.find((b) => b.action === action);

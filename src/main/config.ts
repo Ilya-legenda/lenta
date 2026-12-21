@@ -19,6 +19,8 @@ export interface Config {
   readonly binds: readonly Binding[];
   /** The built-in ad and tracker blocker; sites can still be switched off one by one. */
   readonly adblock: boolean;
+  /** A two-finger sideways swipe scrolls the strip where the page can't scroll sideways (else only with Mod). */
+  readonly swipeStrip: boolean;
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -31,6 +33,7 @@ export const DEFAULT_CONFIG: Config = {
   discardAfterMinutes: 30,
   binds: BINDINGS,
   adblock: true,
+  swipeStrip: true,
 };
 
 export interface ConfigResult {
@@ -71,6 +74,12 @@ export function parseConfig(raw: unknown): ConfigResult {
     else invalid('adblock', '#true or #false');
   }
 
+  let swipeStrip = DEFAULT_CONFIG.swipeStrip;
+  if (raw['swipeStrip'] !== undefined) {
+    if (typeof raw['swipeStrip'] === 'boolean') swipeStrip = raw['swipeStrip'];
+    else invalid('swipeStrip', '#true or #false');
+  }
+
   let searchUrl = DEFAULT_CONFIG.searchUrl;
   if (raw['searchUrl'] !== undefined) {
     const value = raw['searchUrl'];
@@ -93,7 +102,7 @@ export function parseConfig(raw: unknown): ConfigResult {
     else invalid('defaultWidth', 'a fraction in (0, 1] like "1/2" or 0.5');
   }
 
-  return { config: { mod, gap, widthPresets, defaultWidthIndex, searchUrl, animationMs, discardAfterMinutes, binds: DEFAULT_CONFIG.binds, adblock }, warnings };
+  return { config: { mod, gap, widthPresets, defaultWidthIndex, searchUrl, animationMs, discardAfterMinutes, binds: DEFAULT_CONFIG.binds, adblock, swipeStrip }, warnings };
 }
 
 /** Accepts 0.5, "0.5" or "1/2"; returns a fraction in (0, 1] or undefined. */

@@ -75,6 +75,26 @@ describe('parseBinds', () => {
     assert.deepEqual(binds.map((b) => b.action), ['focus-workspace-1', 'move-column-to-workspace-12', 'focus-workspace-down', 'focus-tab-or-workspace-down']);
   });
 
+  it("reads niri's wheel bindings with their cooldown", () => {
+    const { binds, errors } = bindsOf('Mod+WheelScrollDown cooldown-ms=150 { focus-workspace-down; }\nMod+Shift+WheelScrollUp { focus-column-left; }');
+    assert.deepEqual(errors, []);
+    assert.deepEqual(binds, [
+      { mods: ['mod'], code: 'WheelScrollDown', action: 'focus-workspace-down', cooldownMs: 150 },
+      { mods: ['mod', 'shift'], code: 'WheelScrollUp', action: 'focus-column-left' },
+    ]);
+  });
+
+  it('refuses a wheel without a modifier and a bad cooldown', () => {
+    const { binds, errors } = bindsOf(['WheelScrollDown { reload; }', 'Shift+WheelScrollUp { reload; }', 'Mod+WheelScrollLeft cooldown-ms=-5 { reload; }', 'Mod+WheelScrollRight cooldown-ms="x" { reload; }'].join('\n'));
+    assert.equal(binds.length, 0);
+    assert.deepEqual(errors, [
+      'binds: "WheelScrollDown" has no modifier, so it would block scrolling (line 1)',
+      'binds: "Shift+WheelScrollUp" has no modifier, so it would block scrolling (line 2)',
+      'binds: cooldown-ms for "Mod+WheelScrollLeft" must be a whole number of ms from 0 to 5000 (line 3)',
+      'binds: cooldown-ms for "Mod+WheelScrollRight" must be a whole number of ms from 0 to 5000 (line 4)',
+    ]);
+  });
+
   it('wants a workspace number from 1 to 99', () => {
     const { binds, errors } = bindsOf(['Mod+1 { focus-workspace; }', 'Mod+2 { focus-workspace 0; }', 'Mod+3 { move-column-to-workspace "chat"; }', 'Mod+4 { focus-workspace 1.5; }'].join('\n'));
     assert.equal(binds.length, 0);
@@ -138,6 +158,8 @@ describe('renderBindsKdl', () => {
     assert.doesNotMatch(mac, /F12/);
     assert.match(renderBindsKdl('linux'), /^ {4}F12 \{ devtools; \}$/m);
     assert.match(mac, /^ {4}Mod\+3 \{ focus-workspace 3; \}$/m);
+    assert.match(mac, /^ {4}Mod\+WheelScrollDown cooldown-ms=150 \{ focus-workspace-down; \}$/m);
+    assert.match(mac, /^ {4}Mod\+Ctrl\+Shift\+WheelScrollUp \{ move-column-left; \}$/m);
     assert.match(mac, /^ {4}Mod\+Ctrl\+3 \{ move-column-to-workspace 3; \}$/m);
     assert.match(mac, /^ {4}Mod\+Ctrl\+U \{ move-column-to-workspace-down; \}$/m);
     // Ctrl+Alt is AltGr on Windows: no Mod+Ctrl+letter/digit outside macOS.
@@ -171,6 +193,11 @@ describe('cheatSheet', () => {
     assert.deepEqual(rows[8], { keys: '⌃⌥U / ⌃⌥I', does: 'move column to the workspace below / above' });
     assert.deepEqual(cheatSheet(DEFAULT_CONFIG.binds, 'alt', 'linux')[8], { keys: 'Ctrl+Alt+PgDn / Ctrl+Alt+PgUp', does: 'move column to the workspace below / above' });
     assert.deepEqual(rows.at(-2), { keys: '⌥B', does: 'ad blocker on this site' });
+  });
+
+  it('shows keys, never the wheel', () => {
+    const { config } = parseConfigKdl('binds { Mod+WheelScrollDown { focus-workspace-down; }; Mod+U { focus-workspace-up; } }');
+    assert.deepEqual(cheatSheet(config.binds, 'alt', 'darwin'), [{ keys: '⌥U', does: 'workspace above' }]);
   });
 
   it('follows custom binds and leaves out unbound rows', () => {

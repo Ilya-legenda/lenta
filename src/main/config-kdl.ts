@@ -36,6 +36,7 @@ const KDL_PATHS: Record<string, string> = {
   searchUrl: 'search-url',
   discardAfterMinutes: 'tabs.discard-after-minutes',
   adblock: 'adblock.enabled',
+  swipeStrip: 'gestures.swipe-strip',
 };
 
 /** Parses config.kdl text into a validated Config. Never throws; problems become warnings. */
@@ -104,6 +105,12 @@ export function parseConfigKdl(text: string): KdlConfigResult {
           else unknown(child, 'tabs.');
         }
         break;
+      case 'gestures':
+        for (const child of children) {
+          if (child.getName() === 'swipe-strip') raw['swipeStrip'] = first(child);
+          else unknown(child, 'gestures.');
+        }
+        break;
       case 'adblock':
         for (const child of children) {
           if (child.getName() === 'enabled') raw['adblock'] = first(child);
@@ -168,6 +175,12 @@ tabs {
     // Unload tabs hidden this long to save memory (0 = never). The focused tab, tabs playing
     // audio and tabs you typed into in the last 30 minutes are never unloaded.
     discard-after-minutes ${config.discardAfterMinutes}
+}
+
+gestures {
+    // Two-finger sideways swipe on a touchpad scrolls the strip (it settles on a column), where
+    // the page under the pointer can't scroll sideways itself. #false: only with Mod held.
+    swipe-strip ${config.swipeStrip ? '#true' : '#false'}
 }
 
 adblock {

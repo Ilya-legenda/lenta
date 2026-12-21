@@ -210,10 +210,10 @@ app.whenReady().then(() => {
   // A config.kdl with its own binds (which replace the built-in ones) doesn't get keys added in
   // later versions: offer them once, and add them only if the user says so.
   const offered = new OfferedBinds(dataDir);
-  const missing = config.binds === BINDINGS ? undefined : missingNewBinds(config.binds, config.mod, process.platform, offered.actions);
+  const missing = config.binds === BINDINGS ? undefined : missingNewBinds(config.binds, config.mod, process.platform, offered.keys);
   if (missing && missing.binds.length > 0) {
     strip?.offerNewBinds(missing.summary, (add) => {
-      offered.add(missing.binds.map((b) => b.action));
+      offered.add(missing.keys);
       if (!add) return;
       try {
         const text = appendBinds(readFileSync(loaded.file, 'utf8'), missing.binds, `Added by lenta ${app.getVersion()}: ${missing.names}`);
