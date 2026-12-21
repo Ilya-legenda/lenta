@@ -155,6 +155,8 @@ export class Strip {
   #inViewport = new Set<TabId>();
   readonly #snapshotTimer: ReturnType<typeof setInterval>;
   #discardTimer: ReturnType<typeof setInterval> | undefined;
+  /** A new lenta version: offered in the bar until answered. */
+  #updateOffer: { readonly id: number; readonly version: string; readonly ready: boolean; readonly answer: (act: boolean) => void } | undefined;
   /** Keys a newer lenta added that config.kdl's binds lack: offered in the bar until answered. */
   #bindsOffer: { readonly id: number; readonly summary: string; readonly answer: (add: boolean) => void } | undefined;
   /** A config.kdl that failed to reload; shown in the bar for a few seconds. */
@@ -1250,9 +1252,23 @@ export class Strip {
     this.#pushShellState();
   }
 
+  /** Offers a new lenta version in the bar (see updater.ts); `answer` gets whether to act on it. */
+  offerUpdate(version: string, ready: boolean, answer: (act: boolean) => void): void {
+    this.#updateOffer = { id: this.#nextBarId++, version, ready, answer };
+    this.#pushShellState();
+  }
+
   #answerNotice(id: number, choice: NoticeChoice): void {
     if (this.#configError?.id === id) {
       this.#clearConfigError();
+      return;
+    }
+    if (this.#updateOffer?.id === id) {
+      const { answer } = this.#updateOffer;
+      this.#updateOffer = undefined;
+      answer(choice === 'open');
+      this.#pushShellState();
+      this.#focusWebContents();
       return;
     }
     if (this.#bindsOffer?.id === id) {
@@ -1286,6 +1302,7 @@ export class Strip {
     if (prompt) bar = { kind: 'permission', id: prompt.id, site: displaySite(prompt.origin), request: describeKeys(prompt.keys) };
     else if (this.#configError && !this.#overview) bar = { kind: 'config-error', ...this.#configError };
     else if (this.#bindsOffer && !this.#overview) bar = { kind: 'new-binds', id: this.#bindsOffer.id, summary: this.#bindsOffer.summary };
+    else if (this.#updateOffer && !this.#overview) bar = { kind: 'update', id: this.#updateOffer.id, version: this.#updateOffer.version, ready: this.#updateOffer.ready };
     else if (tab?.notice) bar = { kind: 'signin-elsewhere', id: tab.notice.id };
     // `force`: the shell (re)loaded and has no bar yet, e.g. one queued before it was ready.
     if (bar?.id === this.#shownBarId && !force) return;

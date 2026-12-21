@@ -25,6 +25,8 @@ export interface Config {
   readonly historyEnabled: boolean;
   /** Forget pages not visited for this many days. */
   readonly historyKeepDays: number;
+  /** Look for new lenta versions (installed builds only). */
+  readonly updatesCheck: boolean;
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -40,6 +42,7 @@ export const DEFAULT_CONFIG: Config = {
   swipeStrip: true,
   historyEnabled: true,
   historyKeepDays: 90,
+  updatesCheck: true,
 };
 
 export interface ConfigResult {
@@ -93,6 +96,12 @@ export function parseConfig(raw: unknown): ConfigResult {
   }
   const historyKeepDays = intInRange(raw, 'historyKeepDays', 1, 3650, DEFAULT_CONFIG.historyKeepDays, invalid);
 
+  let updatesCheck = DEFAULT_CONFIG.updatesCheck;
+  if (raw['updatesCheck'] !== undefined) {
+    if (typeof raw['updatesCheck'] === 'boolean') updatesCheck = raw['updatesCheck'];
+    else invalid('updatesCheck', '#true or #false');
+  }
+
   let searchUrl = DEFAULT_CONFIG.searchUrl;
   if (raw['searchUrl'] !== undefined) {
     const value = raw['searchUrl'];
@@ -115,7 +124,7 @@ export function parseConfig(raw: unknown): ConfigResult {
     else invalid('defaultWidth', 'a fraction in (0, 1] like "1/2" or 0.5');
   }
 
-  return { config: { mod, gap, widthPresets, defaultWidthIndex, searchUrl, animationMs, discardAfterMinutes, binds: DEFAULT_CONFIG.binds, adblock, swipeStrip, historyEnabled, historyKeepDays }, warnings };
+  return { config: { mod, gap, widthPresets, defaultWidthIndex, searchUrl, animationMs, discardAfterMinutes, binds: DEFAULT_CONFIG.binds, adblock, swipeStrip, historyEnabled, historyKeepDays, updatesCheck }, warnings };
 }
 
 /** Accepts 0.5, "0.5" or "1/2"; returns a fraction in (0, 1] or undefined. */

@@ -40,6 +40,7 @@
     "@bgotink/kdl": "^0.4.2",
     "@ghostery/adblocker": "^2.20.3",
     "@ghostery/adblocker-electron": "^2.20.3",
+    "electron-updater": "^6.8.11",
     "tldts-experimental": "^7.6.10"
   }
 }

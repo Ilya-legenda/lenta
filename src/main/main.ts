@@ -12,6 +12,7 @@ import { Bookmarks } from './bookmarks.ts';
 import { History } from './history.ts';
 import { BINDINGS } from './keybindings.ts';
 import { appendBinds, missingNewBinds, OfferedBinds } from './new-binds.ts';
+import { Updater } from './updater.ts';
 import { Downloads } from './downloads.ts';
 import { carryOverLegacyFiles, LEGACY_APP_NAME } from './legacy.ts';
 import { canPrompt, classifyCheck, classifyRequest, describeDenial, originOf, queryNameToKey, reportedState, type SiteKey } from './permissions.ts';
@@ -237,6 +238,11 @@ app.whenReady().then(() => {
     });
   }
 
+  // New versions, offered in the bar (never from source or in demo mode; see updater.ts).
+  const updater = DEMO
+    ? undefined
+    : new Updater(dataDir, config.updatesCheck, (offer, answer) => strip?.offerUpdate(offer.version, offer.kind === 'ready', (act) => answer(act ? 'act' : 'later')));
+
   // Live reload, like niri: a valid save applies at once; a broken one keeps the current config
   // and says why in the bar.
   watchFile(loaded.file, () => {
@@ -249,6 +255,7 @@ app.whenReady().then(() => {
     config = result.config;
     adblock.setEnabled(config.adblock);
     stores.history.setKeepDays(config.historyKeepDays);
+    updater?.setEnabled(config.updatesCheck);
     strip?.applyConfig(config);
   });
 

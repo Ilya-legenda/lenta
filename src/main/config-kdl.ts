@@ -39,6 +39,7 @@ const KDL_PATHS: Record<string, string> = {
   swipeStrip: 'gestures.swipe-strip',
   historyEnabled: 'history.enabled',
   historyKeepDays: 'history.keep-days',
+  updatesCheck: 'updates.check',
 };
 
 /** Parses config.kdl text into a validated Config. Never throws; problems become warnings. */
@@ -112,6 +113,12 @@ export function parseConfigKdl(text: string): KdlConfigResult {
           if (child.getName() === 'enabled') raw['historyEnabled'] = first(child);
           else if (child.getName() === 'keep-days') raw['historyKeepDays'] = first(child);
           else unknown(child, 'history.');
+        }
+        break;
+      case 'updates':
+        for (const child of children) {
+          if (child.getName() === 'check') raw['updatesCheck'] = first(child);
+          else unknown(child, 'updates.');
         }
         break;
       case 'gestures':
@@ -192,6 +199,12 @@ history {
     enabled ${config.historyEnabled ? '#true' : '#false'}
     // Forget pages not visited for this many days (1–3650).
     keep-days ${config.historyKeepDays}
+}
+
+updates {
+    // Look for new lenta versions on GitHub (every 6 hours). On Windows and the Linux AppImage
+    // they download and install on restart; elsewhere the bar links to the release.
+    check ${config.updatesCheck ? '#true' : '#false'}
 }
 
 gestures {

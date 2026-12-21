@@ -288,6 +288,22 @@ inside electron-builder's tooling; production deps are clean.
   page closes the overview back to where it was and opens the page in a new column.
 - Config: `history { enabled #true; keep-days 90 }`.
 
+## Updates
+
+`electron-updater` (MIT, bundled by esbuild like the rest; it reads the release's `latest*.yml`
+and `app-update.yml` that electron-builder's `publish: github` writes). `updates.ts` (pure):
+`updateMode` = `install` on Windows NSIS and Linux AppImage (`APPIMAGE` env), `notify` on macOS
+(unsigned: Squirrel.Mac would refuse) and .deb, `off` unpackaged or with `updates { check #false }`;
+`compareVersions`, `parseLatestRelease` (GitHub `releases/latest`: published, non-prerelease,
+github.com page only), `DismissedUpdate` (`updates.json`). `updater.ts`: first check after 30 s,
+then every 6 h. install: `autoDownload`, `autoInstallOnAppQuit`, `update-downloaded` → bar
+"ready" (Restart now → `quitAndInstall`, Later → on quit). notify: `net.fetch` the releases API
+→ bar "out" (Open → `shell.openExternal` of the release page; either answer dismisses that
+version). Drafts are invisible to both, so publishing the release is what ships it.
+`LENTA_UPDATE_AS_VERSION=x.y.z` makes a source build check (notify mode) as that version. Never in
+demo mode. Only the notify path is tested live (macOS); the install path is electron-updater's
+standard flow.
+
 ## Mouse and touchpad
 
 - **Where the wheel is caught:** in the pages, not in main. Electron's `before-mouse-event` never

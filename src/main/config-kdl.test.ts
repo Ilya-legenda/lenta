@@ -28,6 +28,7 @@ describe('parseConfigKdl', () => {
       adblock { enabled #false; }
       gestures { swipe-strip #false; }
       history { enabled #false; keep-days 7; }
+      updates { check #false; }
     `);
     assert.deepEqual(warnings, []);
     assert.deepEqual(config, {
@@ -43,6 +44,7 @@ describe('parseConfigKdl', () => {
       swipeStrip: false,
       historyEnabled: false,
       historyKeepDays: 7,
+      updatesCheck: false,
     });
   });
 

@@ -217,6 +217,10 @@ history {
     keep-days 90
 }
 
+updates {
+    check #true            // #false: never look for new versions
+}
+
 gestures {
     swipe-strip #true      // #false: a sideways swipe scrolls the strip only with Mod
 }
@@ -237,6 +241,7 @@ adblock {
 | `binds` | Key bindings; see [Keybindings](#keybindings) |
 | `tabs.discard-after-minutes` | Unload tabs hidden this long to save memory; they reload when shown again (0 = never). The focused tab, tabs playing audio and tabs you typed into in the last 30 minutes are never unloaded |
 | `history.enabled`, `history.keep-days` | Remember visited pages (for address completion and `Mod+/`), forgetting those not visited for `keep-days` (1–3650, default 90) |
+| `updates.check` | Look for new versions on GitHub every 6 hours (see [Updates](#updates)): `#true` (default) or `#false` |
 | `gestures.swipe-strip` | A two-finger sideways swipe scrolls the strip where the page can't scroll sideways: `#true` (default) or `#false` (only with `Mod`) |
 | `adblock.enabled` | The built-in ad and tracker blocker: `#true` (default) or `#false`. KDL v2 writes booleans with a `#` |
 
@@ -297,6 +302,16 @@ your mail or phone app. When a site wants more, a bar under the top bar asks you
   When the current site has remembered decisions, an icon appears in the top bar; click it to
   forget them.
 - Denied requests are logged with the site's origin only.
+
+## Updates
+
+lenta checks GitHub for a new release 30 seconds after launch and then every 6 hours (it asks
+github.com for the latest release, nothing else is sent). On **Windows** and the **Linux
+AppImage** the update downloads in the background and a bar offers **Restart now**; **Later**
+installs it the next time you quit. On **macOS** (the app isn't signed, so it can't replace
+itself) and for the **.deb**, the bar links to the release page instead; **Not now** skips that
+version. `updates { check #false }` in `config.kdl` turns checks off. Builds run from source
+(`npm start`) never check.
 
 ## Ad and tracker blocking
 

@@ -147,7 +147,9 @@ export type Bar =
   /** A saved config.kdl couldn't be applied; the previous config stays in effect. */
   | { readonly kind: 'config-error'; readonly id: number; readonly message: string }
   /** config.kdl's own binds lack keys added in a newer lenta: offer to add them. */
-  | { readonly kind: 'new-binds'; readonly id: number; readonly summary: string };
+  | { readonly kind: 'new-binds'; readonly id: number; readonly summary: string }
+  /** A new version: downloaded and ready to install on restart, or out (with a release page to open). */
+  | { readonly kind: 'update'; readonly id: number; readonly version: string; readonly ready: boolean };
 
 /** open = continue in the default browser; add = add the new keys to config.kdl; dismiss = hide the notice. */
 export type NoticeChoice = 'open' | 'add' | 'dismiss';

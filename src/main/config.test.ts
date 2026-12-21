@@ -35,6 +35,7 @@ describe('parseConfig', () => {
       swipeStrip: false,
       historyEnabled: false,
       historyKeepDays: 7,
+      updatesCheck: false,
     });
     assert.deepEqual(warnings, []);
     assert.deepEqual(config, {
@@ -50,6 +51,7 @@ describe('parseConfig', () => {
       swipeStrip: false,
       historyEnabled: false,
       historyKeepDays: 7,
+      updatesCheck: false,
     });
   });
 
