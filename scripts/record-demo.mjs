@@ -18,14 +18,16 @@ const LEAD_MS = 700;
 const TAIL_MS = 800;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Set if lenta saw the mouse over its window during the recording (the GIF would show it). */
+let pointerEntered = false;
 const fail = (message) => {
   console.error(`record-demo: ${message}`);
   process.exit(1);
 };
 
 // The scenario: [command, pause after it in ms]. Starts on the first column of five; shows
-// columns, a workspace below (a column moved there, a new tab next to it), stacking, and the
-// overview with both workspaces.
+// columns, a second workspace (a column moved there with the vertical slide, a new tab opened
+// next to it), stacking, the overview with both workspaces, and tab search.
 const action = (name) => ({ cmd: 'action', action: name });
 const key = (keyCode, label) => ({ cmd: 'key', key: keyCode, label });
 const SCENARIO = [
@@ -35,13 +37,16 @@ const SCENARIO = [
   [action('new-tab'), 800],
   [{ cmd: 'type', text: 'kdl.dev' }, 650],
   [key('Return', '↵'), 1300],
-  [action('cycle-width'), 850],
   [action('focus-workspace-up'), 1000],
   [action('consume-into-column'), 900],
-  [action('focus-tab-down'), 800],
-  [action('toggle-overview'), 1200],
+  [action('toggle-overview'), 1400],
+  [key('J', 'j'), 700],
   [key('J', 'j'), 900], // from the stack's bottom tab on to the workspace below
-  [key('Return', '↵'), 1200],
+  [key('Return', '↵'), 1100],
+  [action('search-tabs'), 900],
+  [{ cmd: 'type', text: 'niri' }, 1300],
+  [key('Escape', 'esc'), 600], // clears the search
+  [key('Escape', 'esc'), 1100], // and closes the overview
 ];
 
 function need(tool) {
@@ -68,6 +73,10 @@ function startLenta() {
       const report = JSON.parse(line.slice('LENTA_DEMO '.length));
       if (report.event === 'warning' || report.event === 'error') console.warn(`lenta: ${report.message}`);
       if (report.event === 'pointer') console.log(report.message);
+      if (report.event === 'pointer-entered') {
+        pointerEntered = true;
+        console.warn(`lenta: ${report.message}`);
+      }
       if (report.event === 'ready') {
         clearTimeout(timer);
         resolve({ child, send, ready: report });
@@ -155,6 +164,7 @@ async function main() {
     console.log(`gifski quality ${quality}: ${(size / 1024 / 1024).toFixed(2)} MB`);
     if (size <= MAX_BYTES) {
       console.log(`wrote ${path.relative(ROOT, OUT)} (${files.length} frames, ${duration.toFixed(1)} s, ${WIDTH}px, ${FPS} fps); raw recording in ${work}`);
+      if (pointerEntered) console.warn('record-demo: the mouse crossed the window during the recording, so it may show; run again with it in a screen corner');
       return;
     }
   }

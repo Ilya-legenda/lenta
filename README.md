@@ -19,12 +19,18 @@ keyboard.
   up and down as you switch. There's always an empty one at the bottom; an emptied one
   disappears once you leave it. Named ones (`workspace "chat"` in the config) stay, empty or
   not, with their name in the top bar and the overview.
-- **Overview.** Zoom out to see the whole strip, pick a tab, and zoom back in on it.
+- **Overview.** Zoom out to every workspace at once, pick a tab and zoom back in on it, or drag
+  tiles between columns, stacks and workspaces. `Mod+/` searches open tabs, bookmarks and history.
+- **Mouse and touchpad, the niri way.** A two-finger sideways swipe scrolls the strip and settles
+  on a column; `Mod` + swipe or wheel switches workspaces; `Mod` + drag moves a tab.
+- **History and bookmarks.** The address bar completes from history; `Cmd/Ctrl+D` bookmarks.
 - **Session restore.** Columns, stacks, widths, URLs, back/forward history and focus are restored on launch. Tabs
   load lazily, when they first scroll into view.
 - **Ad and tracker blocking, built in.** A shield in the top bar counts what was blocked on the
   page; click it (or `Mod+B`) to turn blocking off for a site. See
   [Ad and tracker blocking](#ad-and-tracker-blocking).
+- **Configured like niri.** One `config.kdl` in niri's syntax, `binds` included, applied as soon
+  as you save it. Updates install themselves on Windows and the Linux AppImage.
 
 ## Install
 
@@ -65,6 +71,11 @@ npm run dist       # installers for the current OS in release/
 `Mod` is **Option (⌥)** on macOS and **Alt** on Linux and Windows. You can change it in the
 [config](#configuration). Keys are matched by physical position, so they work on any keyboard
 layout.
+
+> **On Linux**, many desktops (GNOME, KDE, most tiling window managers) keep Alt + drag and
+> Alt + wheel for moving windows, so those never reach lenta. If your keys are taken, set
+> `mod-key "Super"` (or `"Ctrl"`) in `input { }` — or, under niri itself, any key niri leaves
+> free.
 
 | Keys | Action |
 |------|--------|
@@ -350,6 +361,16 @@ issue if you'd like it looked at.
 
 ## Known limitations
 
+- **It's Electron.** lenta is Chromium underneath, so pages work as in Chrome, but the
+  installers are ~120 MB and memory use is Chrome's. It was the way to get a real browser engine
+  with full control over every tab's view; a native rewrite isn't planned.
+- **Builds aren't signed.** macOS needs the Gatekeeper step under [Install](#install) and can't
+  update itself (it tells you when a release is out); Windows shows SmartScreen once.
+- **Tested mostly on macOS.** Windows and Linux builds pass the same tests and are built on
+  every release, but get less hands-on use — reports are very welcome. Touchpad gestures were
+  tuned on a MacBook; other touchpads may feel more or less sensitive.
+- `Mod` + wheel and `Mod` + drag don't work inside another site's embedded frame (a YouTube
+  player, a map): the page under the pointer there is a separate document lenta doesn't see.
 - **Signing in to a Google account (Gmail, Drive, YouTube) doesn't work in lenta for now.** Google
   refuses sign-in from Electron-based browsers ("This browser or app may not be secure") — a
   common limitation, not specific to lenta. When that page appears, lenta offers to open the
@@ -360,8 +381,8 @@ issue if you'd like it looked at.
 
 ## Not yet
 
-Bookmarks, history UI, extensions, sync, downloads UI, multiple windows and a settings UI are
-out of scope for now.
+Extensions, sync, a downloads list, a history page, multiple windows and a settings UI are out of
+scope for now.
 
 ## License
 

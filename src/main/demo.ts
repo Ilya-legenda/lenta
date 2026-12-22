@@ -116,8 +116,20 @@ export function runDemo(win: BrowserWindow, strip: Strip, config: Config): void 
     if (timedOut) report('warning', { message: `still loading after ${LOAD_TIMEOUT_MS} ms: ${loading.map((c) => c.getURL()).join(', ')}` });
     setTimeout(() => void waitForPointer().then(() => {
       report('ready', { bounds: win.getBounds(), scaleFactor: display.scaleFactor, display: display.bounds });
+      watchPointer();
     }), SETTLE_MS);
   }, 250);
+
+  /** While recording: say (once) if the pointer comes back over the window; the GIF would show it. */
+  function watchPointer(): void {
+    const timer = setInterval(() => {
+      const { x, y } = screen.getCursorScreenPoint();
+      const b = win.getBounds();
+      if (x < b.x || x >= b.x + b.width || y < b.y || y >= b.y + b.height) return;
+      clearInterval(timer);
+      report('pointer-entered', { message: 'the mouse moved over the lenta window during the recording; record again, keeping it in a screen corner' });
+    }, 100);
+  }
 
   /** The recording must not show the pointer: ask to move it away, then wait until it's off the window. */
   async function waitForPointer(): Promise<void> {

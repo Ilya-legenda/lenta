@@ -403,9 +403,9 @@ top) labelling each action with its real chord. It waits for the tabs to load an
 leave the window, then reports `ready` (window bounds + scale) on stdout; the recorder sends JSON
 commands on stdin (`action` → `strip.dispatch`, `key`, `type`, `quit`) with ~0.4–1.3 s pauses,
 records the screen with ffmpeg avfoundation, crops the window and encodes 1100 px / 20 fps with
-gifski (quality lowered until ≤ 8 MB). The scenario (0.4) moves a column to a second
-workspace, opens a tab there, comes back, stacks, and ends by picking the second workspace in
-the overview (so the loop cuts from there back to the first frame).
+gifski (quality lowered until ≤ 8 MB). The scenario (0.6) moves a column to a second
+workspace, opens a tab there, comes back, stacks, picks the second workspace in the overview and
+ends with a tab search (so the loop cuts from there back to the first frame).
 
 ## CI and releases
 
